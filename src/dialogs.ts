@@ -136,6 +136,8 @@ export function openEntry(initial: Entry): void {
       h('button', { class: 'primary', onclick: save }, 'Save'),
     ),
   );
+  // New entry: start on the type so "v" + Enter (native type-ahead) saves a Vacation entry.
+  if (isNew) typeSel.focus();
 }
 
 // ---------- settings dialog ----------

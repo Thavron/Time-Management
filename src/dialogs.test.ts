@@ -63,6 +63,23 @@ describe('delete entry', () => {
   });
 });
 
+describe('quick type selection', () => {
+  it('focuses the type on a new entry, so a letter plus Enter saves that type', async () => {
+    openEntry({ id: '', date: '2026-12-08', typeId: '' });
+    const sel = document.querySelector<HTMLSelectElement>('select')!;
+    expect(document.activeElement).toBe(sel);
+    sel.value = 'vacation'; // what the browser's type-ahead does when "v" is pressed
+    sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await tick();
+    expect(db.saveEntry).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-08', typeId: 'vacation' }));
+  });
+
+  it('does not steal focus when editing an entry', () => {
+    openEntry(entry);
+    expect(document.activeElement).not.toBe(document.querySelector('select'));
+  });
+});
+
 describe('entry note', () => {
   it('saves a trimmed note and clears it when emptied', async () => {
     openEntry(entry);
