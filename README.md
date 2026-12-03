@@ -5,12 +5,12 @@ A personal time-tracking web app. You enter the time you worked each day, and it
 ## Features
 
 - **Calendar cards:** a Monday-first grid of day cards for a week or a whole month, with prev/next/today navigation. Today is outlined; non-working days are dimmed.
-- **Entries:** a date, a type, and a start and end time (`HH:MM`, 24-hour, same day, no overlaps). Typing `700` becomes `07:00`, `1525` becomes `15:25`. Press Enter in the dialog to save.
+- **Entries:** a date, a type, and a start and end time (`HH:MM`, 24-hour, same day, no overlaps). Typing `700` becomes `07:00`, `1525` becomes `15:25`. Press Enter in the dialog to save. Deleting an entry asks nothing but shows an **Undo** button for 8 seconds.
 - **Types:** Office, Home and Seminar (timed), and Sick, School, Holiday and Vacation (full day). Full-day types have no times, are the only entry on their day, and credit the daily target. You can add, rename, archive and delete types; a type that has entries can only be renamed or archived, and its full-day flag is locked.
 - **Targets:** weekly target (default 39:00) divided over the working days (default Mon–Fri) gives the daily target (7:48). Non-working days have a target of 0, so work on them is surplus.
 - **Automatic break:** if a day's work is at least 6:00, gaps between entries count toward a 30-minute break. Only the shortfall is deducted, so no gap means 30 minutes off, a 10-minute gap means 20 off. The 30 minutes and the 6:00 threshold are settings.
 - **Balance:** worked + credited − target, for the viewed week or month. For the current period the target counts only up to today.
-- **Backup:** export all data as a versioned JSON file, and import it again (replaces everything, after a confirmation, and rejects invalid files without changing anything).
+- **Backup:** export all data as a versioned JSON file, and import it again (replaces everything, after a confirmation, and rejects invalid files without changing anything). The Backup dialog also shows whether the browser has marked the storage as protected from automatic clearing (the app asks for this on start).
 
 Everything is calculated in whole minutes from the stored entries, so changing a setting recalculates the whole history.
 
@@ -25,7 +25,7 @@ Requires Node.js 18 or newer.
 ```bash
 npm install
 npm run dev      # dev server
-npm test         # unit tests (calculations, import validation, time input)
+npm test         # unit tests (calculations, import validation, time input, dialogs)
 npm run build    # type-check and build static files into dist/
 npm run preview  # serve the built app (needed to try the offline service worker)
 ```
@@ -42,7 +42,10 @@ Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then pub
 
 - `src/calc.ts`: pure logic (targets, break rule, summaries, validation, time formatting).
 - `src/db.ts`: IndexedDB storage, backup export/import, tab sync.
-- `src/main.ts`: UI (calendar, dialogs).
+- `src/main.ts`: calendar view and boot.
+- `src/dialogs.ts`: entry, settings, types and backup dialogs.
+- `src/dom.ts`: DOM helper `h`, dialog plumbing, toast.
+- `src/state.ts`: shared UI state.
 - `src/*.test.ts`: tests.
 
 ## Contributing rules

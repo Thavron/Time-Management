@@ -62,3 +62,5 @@ input[type=text], input[type=date], select { width: 100%; font: inherit; padding
 .type-row { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
 .type-row input[type=text] { flex: 1; }
 @media (max-width: 520px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+
+#toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,.2); z-index: 10; }

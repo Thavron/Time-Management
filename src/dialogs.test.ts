@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS, DEFAULT_TYPES } from './calc';
+
+vi.mock('./db', () => ({
+  saveEntry: vi.fn(async () => {}),
+  deleteEntry: vi.fn(async () => {}),
+  isPersisted: vi.fn(async () => false),
+}));
+
+import * as db from './db';
+let openEntry: typeof import('./dialogs').openEntry;
+let openBackup: typeof import('./dialogs').openBackup;
+let state: typeof import('./state').state;
+
+const entry = { id: 'e1', date: '2026-12-07', typeId: 'office', start: 480, end: 990 };
+const click = (label: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+beforeAll(async () => {
+  document.body.innerHTML = '<dialog id="dialog"></dialog>';
+  const d = document.getElementById('dialog') as HTMLDialogElement;
+  d.showModal = () => d.setAttribute('open', '');
+  d.close = () => d.removeAttribute('open');
+  ({ openEntry, openBackup } = await import('./dialogs'));
+  ({ state } = await import('./state'));
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  document.getElementById('toast')?.remove();
+  state.data = { entries: [{ ...entry }], types: DEFAULT_TYPES.map((t) => ({ ...t })), settings: DEFAULT_SETTINGS };
+  state.render = vi.fn();
+});
+
+describe('delete entry', () => {
+  it('deletes without a confirm and offers Undo that restores it', async () => {
+    openEntry(entry);
+    click('Delete');
+    await tick();
+    expect(db.deleteEntry).toHaveBeenCalledWith('e1');
+    expect(state.data.entries).toEqual([]);
+    expect(document.getElementById('toast')?.textContent).toContain('Entry deleted');
+
+    click('Undo');
+    await tick();
+    expect(db.saveEntry).toHaveBeenCalledWith(entry);
+    expect(state.data.entries).toEqual([entry]);
+    expect(document.getElementById('toast')).toBeNull();
+  });
+
+  it('shows no Undo and keeps the entry when the delete fails', async () => {
+    vi.mocked(db.deleteEntry).mockRejectedValueOnce(new Error('disk full'));
+    openEntry(entry);
+    click('Delete');
+    await tick();
+    expect(state.data.entries).toEqual([entry]);
+    expect(document.getElementById('toast')).toBeNull();
+    expect(document.querySelector('.error')?.textContent).toContain('disk full');
+  });
+});
+
+describe('backup dialog', () => {
+  it('reports unprotected storage', async () => {
+    openBackup();
+    await tick();
+    expect(document.querySelector('dialog')?.textContent).toContain('Storage is not protected');
+  });
+});
