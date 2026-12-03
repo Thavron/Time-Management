@@ -2,6 +2,7 @@ import {
   dailyTarget,
   fmtClock,
   fmtDuration,
+  NOTE_MAX,
   parseHM,
   sortTypes,
   toDateStr,
@@ -51,6 +52,7 @@ export function openEntry(initial: Entry): void {
     type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5,
     value: initial.end !== undefined ? fmtClock(initial.end) : '',
   }) as HTMLInputElement;
+  const note = h('input', { type: 'text', maxlength: NOTE_MAX, placeholder: 'Optional', value: initial.note ?? '' }) as HTMLInputElement;
   maskTime(start);
   maskTime(end);
   const timesBox = h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End'), end));
@@ -75,6 +77,7 @@ export function openEntry(initial: Entry): void {
       candidate.start = s;
       candidate.end = e;
     }
+    if (note.value.trim()) candidate.note = note.value.trim();
     const msg = validateEntry(candidate, state.data.entries, types);
     if (msg) {
       error.textContent = msg;
@@ -89,7 +92,7 @@ export function openEntry(initial: Entry): void {
     closeDialog();
   };
 
-  for (const field of [date, typeSel, start, end]) {
+  for (const field of [date, typeSel, start, end, note]) {
     field.addEventListener('keydown', (ev) => {
       if ((ev as KeyboardEvent).key !== 'Enter') return;
       ev.preventDefault();
@@ -122,6 +125,7 @@ export function openEntry(initial: Entry): void {
     h('label', {}, 'Date'), date,
     h('label', {}, 'Type'), typeSel,
     timesBox,
+    h('label', {}, 'Note'), note,
     error,
     h(
       'div',

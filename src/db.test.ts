@@ -39,4 +39,14 @@ describe('parseImport', () => {
     expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, workingDays: 5 } })).toThrow(/settings/);
     expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, weeklyTargetMin: '39' } })).toThrow(/settings/);
   });
+
+  it('keeps a note and rejects an invalid one', () => {
+    const b = base();
+    b.entries = [{ ...b.entries[0], note: 'client visit' } as never];
+    expect(parse(b).entries[0].note).toBe('client visit');
+    b.entries = [{ ...b.entries[0], note: 5 } as never];
+    expect(() => parse(b)).toThrow(/note/);
+    b.entries = [{ ...b.entries[0], note: 'x'.repeat(201) } as never];
+    expect(() => parse(b)).toThrow(/note/);
+  });
 });

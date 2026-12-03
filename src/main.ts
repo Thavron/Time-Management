@@ -188,9 +188,10 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
         const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)}–${fmtClock(e.end!)}`;
         return h(
           'button',
-          { class: 'entry', onclick: () => openEntry(e), title: 'Edit entry' },
+          { class: 'entry', onclick: () => openEntry(e), title: e.note ? `Edit entry: ${e.note}` : 'Edit entry' },
           h('span', { class: 'when' }, when),
           h('span', { class: 'type' }, t?.name ?? '?'),
+          e.note ? h('span', { class: 'note' }, e.note) : null,
         );
       }),
     ),
