@@ -5,6 +5,8 @@ import {
   computeDay,
   dailyTarget,
   fmtDuration,
+  formatTimeFinal,
+  formatTimeTyping,
   monthRange,
   parseHM,
   summarize,
@@ -91,5 +93,21 @@ describe('calc', () => {
     expect(validateEntry(e('2', '2026-12-07', 'home', '13:00', '12:00'), ex, types)).toMatch(/after start/);
     expect(validateEntry(e('2', '2026-12-07', 'sick'), ex, types)).toMatch(/alone/);
     expect(validateEntry(e('1', '2026-12-07', 'office', '09:00', '12:00'), ex, types)).toBeNull(); // editing self
+  });
+
+  it('part-time target adds up exactly (37:30 over 4 days)', () => {
+    const part = { ...S, weeklyTargetMin: 37 * 60 + 30, workingDays: [1, 2, 3, 4] };
+    const r = summarize('2026-12-07', '2026-12-13', [], types, part, '2026-12-20');
+    expect(r.target).toBe(37 * 60 + 30);
+  });
+
+  it('formats typed times', () => {
+    expect(formatTimeTyping('700')).toBe('7:00');
+    expect(formatTimeTyping('1525')).toBe('15:25');
+    expect(formatTimeTyping('12')).toBe('12');
+    expect(formatTimeFinal('7:00')).toBe('07:00');
+    expect(formatTimeFinal('830')).toBe('08:30');
+    expect(formatTimeFinal('15')).toBe('15:00');
+    expect(formatTimeFinal('')).toBe('');
   });
 });

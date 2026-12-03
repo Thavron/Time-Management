@@ -68,8 +68,9 @@ export function parseHM(s: string): number | null {
 
 /** Format minutes as H:MM (durations) – keeps sign. */
 export function fmtDuration(min: number): string {
-  const sign = min < 0 ? '-' : '';
-  const a = Math.abs(Math.round(min));
+  const r = Math.round(min);
+  const sign = r < 0 ? '-' : '';
+  const a = Math.abs(r);
   return `${sign}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
 }
 
@@ -81,6 +82,21 @@ export function fmtClock(min: number): string {
 /** Signed balance, with explicit + for positive. */
 export function fmtBalance(min: number): string {
   return (min > 0 ? '+' : '') + fmtDuration(min);
+}
+
+/** While typing: 700 -> 7:00, 1525 -> 15:25. Colon appears once there are 3+ digits. */
+export function formatTimeTyping(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 4);
+  return d.length >= 3 ? `${d.slice(0, d.length - 2)}:${d.slice(-2)}` : d;
+}
+
+/** On leaving the field: 7 -> 07:00, 15 -> 15:00, 830 -> 08:30. Empty stays empty. */
+export function formatTimeFinal(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 4);
+  if (d.length === 0) return '';
+  const hh = d.length <= 2 ? d : d.slice(0, d.length - 2);
+  const mm = d.length <= 2 ? '00' : d.slice(-2);
+  return `${hh.padStart(2, '0')}:${mm}`;
 }
 
 // ---------- dates (local, string based) ----------
@@ -130,9 +146,10 @@ export function isWorkingDay(date: string, s: Settings): boolean {
   return s.workingDays.includes(weekdayOf(date));
 }
 
+/** Not rounded: 37:30 over 4 days must still add up to exactly 37:30. Round only for display. */
 export function dailyTarget(s: Settings): number {
   if (s.workingDays.length === 0) return 0;
-  return Math.round(s.weeklyTargetMin / s.workingDays.length);
+  return s.weeklyTargetMin / s.workingDays.length;
 }
 
 export function targetFor(date: string, s: Settings): number {
@@ -221,7 +238,12 @@ export function summarize(
     credited += r.credited;
     if (date <= today) target += r.target;
   }
-  return { worked, credited, target, balance: worked + credited - target };
+  return {
+    worked,
+    credited: Math.round(credited),
+    target: Math.round(target),
+    balance: Math.round(worked + credited - target),
+  };
 }
 
 // ---------- validation ----------

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_TYPES, sortTypes, type Entry, type EntryType, type Settings } from './calc';
+import { DEFAULT_SETTINGS, DEFAULT_TYPES, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -63,12 +63,23 @@ export async function loadAll(): Promise<Data> {
   return { entries, types, settings: { ...DEFAULT_SETTINGS, ...stored } };
 }
 
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('time-management');
+
+/** Call `cb` when another tab of this app changed the data. */
+export function onExternalChange(cb: () => void): void {
+  if (channel) channel.onmessage = cb;
+}
+
 async function write(fn: (tx: IDBTransaction) => void, stores: string[]): Promise<void> {
   const db = await open();
-  const tx = db.transaction(stores, 'readwrite');
-  fn(tx);
-  await done(tx);
-  db.close();
+  try {
+    const tx = db.transaction(stores, 'readwrite');
+    fn(tx);
+    await done(tx);
+  } finally {
+    db.close();
+  }
+  channel?.postMessage('changed');
 }
 
 export const saveEntry = (e: Entry) => write((tx) => tx.objectStore('entries').put(e), ['entries']);
@@ -83,20 +94,57 @@ export function exportJson(d: Data): string {
   return JSON.stringify({ version: EXPORT_VERSION, ...d }, null, 2);
 }
 
-/** Parse and validate a backup file. Throws on malformed input. */
+const isMinutes = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+
+/** Parse and validate a backup file. Throws on anything the app could not render. */
 export function parseImport(text: string): Data {
-  const o = JSON.parse(text);
+  let o: any;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    throw new Error('Backup file is not valid JSON.');
+  }
   if (o?.version !== EXPORT_VERSION) throw new Error('Unsupported backup version.');
-  if (!Array.isArray(o.entries) || !Array.isArray(o.types) || typeof o.settings !== 'object') {
+  if (!Array.isArray(o.entries) || !Array.isArray(o.types) || typeof o.settings !== 'object' || !o.settings) {
     throw new Error('Backup file is malformed.');
   }
-  const typeIds = new Set<string>(o.types.map((t: EntryType) => t.id));
-  for (const e of o.entries as Entry[]) {
-    if (!e.id || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) || !typeIds.has(e.typeId)) {
+
+  const types = new Map<string, EntryType>();
+  for (const t of o.types) {
+    if (typeof t?.id !== 'string' || typeof t.name !== 'string' || typeof t.fullDay !== 'boolean' || types.has(t.id)) {
+      throw new Error('Backup contains an invalid type.');
+    }
+    types.set(t.id, { id: t.id, name: t.name, fullDay: t.fullDay, archived: t.archived === true, order: t.order });
+  }
+
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };
+  const wd = settings.workingDays;
+  if (
+    !isMinutes(settings.weeklyTargetMin) || !isMinutes(settings.breakMin) || !isMinutes(settings.breakThresholdMin) ||
+    !Array.isArray(wd) || wd.length === 0 || !wd.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  ) {
+    throw new Error('Backup contains invalid settings.');
+  }
+
+  const accepted: Entry[] = [];
+  const ids = new Set<string>();
+  for (const e of o.entries) {
+    const type = types.get(e?.typeId);
+    if (typeof e?.id !== 'string' || ids.has(e.id) || typeof e.date !== 'string' || !type) {
       throw new Error('Backup contains an invalid entry.');
     }
+    const entry: Entry = { id: e.id, date: e.date, typeId: e.typeId };
+    if (!type.fullDay) {
+      if (!isMinutes(e.start) || !isMinutes(e.end) || e.end > 24 * 60) throw new Error('Backup contains an entry with bad times.');
+      entry.start = e.start;
+      entry.end = e.end;
+    }
+    const problem = validateEntry(entry, accepted, types);
+    if (problem) throw new Error(`Backup entry on ${e.date}: ${problem}`);
+    ids.add(entry.id);
+    accepted.push(entry);
   }
-  return { entries: o.entries, types: o.types, settings: { ...DEFAULT_SETTINGS, ...o.settings } };
+  return { entries: accepted, types: [...types.values()], settings };
 }
 
 export async function replaceAll(d: Data): Promise<void> {

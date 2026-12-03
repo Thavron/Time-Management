@@ -8,9 +8,12 @@ import {
   fmtClock,
   fmtDuration,
   fromDateStr,
+  formatTimeFinal,
+  formatTimeTyping,
   isWorkingDay,
   monthRange,
   parseHM,
+  sortTypes,
   summarize,
   toDateStr,
   validateEntry,
@@ -22,7 +25,14 @@ import {
 } from './calc';
 import * as db from './db';
 
-registerSW({ immediate: true });
+// Update quietly, but never reload while a dialog is open (it would lose typed input).
+const applyUpdate = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    if (dialog.open) dialog.addEventListener('close', () => void applyUpdate(true), { once: true });
+    else void applyUpdate(true);
+  },
+});
 
 // ---------- state ----------
 
@@ -119,7 +129,8 @@ function fmtDate(s: string): string {
 
 function shiftMonth(s: string, dir: number): string {
   const d = fromDateStr(s);
-  return toDateStr(new Date(d.getFullYear(), d.getMonth() + dir, 1, 12));
+  const daysInTarget = new Date(d.getFullYear(), d.getMonth() + dir + 1, 0).getDate();
+  return toDateStr(new Date(d.getFullYear(), d.getMonth() + dir, Math.min(d.getDate(), daysInTarget), 12));
 }
 
 function calendarGrid(from: string, to: string, today: string, types: Map<string, EntryType>): HTMLElement {
@@ -177,20 +188,11 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
   );
 }
 
-// ---------- time input mask: 700 -> 7:00, 1525 -> 15:25 ----------
+// ---------- time input mask: 700 -> 7:00 -> 07:00 ----------
 
 function maskTime(input: HTMLInputElement): void {
-  input.addEventListener('input', () => {
-    const d = input.value.replace(/\D/g, '').slice(0, 4);
-    input.value = d.length >= 3 ? `${d.slice(0, d.length - 2)}:${d.slice(-2)}` : d;
-  });
-  input.addEventListener('blur', () => {
-    const d = input.value.replace(/\D/g, '');
-    if (d.length === 0) return;
-    const hh = d.length <= 2 ? d : d.slice(0, d.length - 2);
-    const mm = d.length <= 2 ? '00' : d.slice(-2);
-    input.value = `${hh.padStart(2, '0')}:${mm}`;
-  });
+  input.addEventListener('input', () => (input.value = formatTimeTyping(input.value)));
+  input.addEventListener('blur', () => (input.value = formatTimeFinal(input.value)));
 }
 
 // ---------- dialog plumbing ----------
@@ -201,13 +203,23 @@ function showDialog(...children: Child[]): void {
 }
 
 const closeDialog = () => dialog.close();
+// Close on backdrop click only if the press also started there (selecting text must not close it).
+let pressedBackdrop = false;
+dialog.addEventListener('mousedown', (ev) => (pressedBackdrop = ev.target === dialog));
 dialog.addEventListener('click', (ev) => {
-  if (ev.target === dialog) dialog.close(); // click on backdrop
+  if (ev.target === dialog && pressedBackdrop) dialog.close();
 });
 
-async function persist(fn: () => Promise<void>): Promise<void> {
-  await fn();
+/** Run a storage write. On failure show the reason in `error` and return false; on success re-render. */
+async function persist(fn: () => Promise<void>, error: HTMLElement): Promise<boolean> {
+  try {
+    await fn();
+  } catch (err) {
+    error.textContent = `Could not save: ${err instanceof Error ? err.message : String(err)}`;
+    return false;
+  }
   render();
+  return true;
 }
 
 // ---------- entry dialog ----------
@@ -262,10 +274,11 @@ function openEntry(initial: Entry): void {
       error.textContent = msg;
       return;
     }
-    await persist(async () => {
+    const ok = await persist(async () => {
       await db.saveEntry(candidate);
       data.entries = [...data.entries.filter((x) => x.id !== candidate.id), candidate];
-    });
+    }, error);
+    if (!ok) return;
     lastTypeId = candidate.typeId;
     closeDialog();
   };
@@ -282,11 +295,11 @@ function openEntry(initial: Entry): void {
 
   const remove = async () => {
     if (!confirm('Delete this entry?')) return;
-    await persist(async () => {
+    const ok = await persist(async () => {
       await db.deleteEntry(initial.id);
       data.entries = data.entries.filter((x) => x.id !== initial.id);
-    });
-    closeDialog();
+    }, error);
+    if (ok) closeDialog();
   };
 
   showDialog(
@@ -337,11 +350,11 @@ function openSettings(): void {
       return;
     }
     const next: Settings = { weeklyTargetMin: w, workingDays: wd, breakMin: b, breakThresholdMin: t };
-    await persist(async () => {
+    const ok = await persist(async () => {
       await db.saveSettings(next);
       data.settings = next;
-    });
-    closeDialog();
+    }, error);
+    if (ok) closeDialog();
   };
 
   showDialog(
@@ -376,9 +389,11 @@ function openTypes(): void {
         name.value = t.name;
         return;
       }
-      t.name = v;
-      await db.saveType(t);
-      render();
+      const ok = await persist(async () => {
+        await db.saveType({ ...t, name: v });
+        t.name = v;
+      }, error);
+      if (!ok) name.value = t.name;
     });
     const locked = used(t.id);
     const full = h('input', {
@@ -386,16 +401,20 @@ function openTypes(): void {
       title: locked ? 'Locked while entries use this type' : 'Full day: credits the daily target',
     }) as HTMLInputElement;
     full.addEventListener('change', async () => {
-      t.fullDay = full.checked;
-      await db.saveType(t);
+      const ok = await persist(async () => {
+        await db.saveType({ ...t, fullDay: full.checked });
+        t.fullDay = full.checked;
+      }, error);
+      if (!ok) full.checked = t.fullDay;
     });
     const arch = h('button', {
       class: 'small',
       onclick: async () => {
-        t.archived = !t.archived;
-        await db.saveType(t);
-        openTypes();
-        render();
+        const ok = await persist(async () => {
+          await db.saveType({ ...t, archived: !t.archived });
+          t.archived = !t.archived;
+        }, error);
+        if (ok) openTypes();
       },
     }, t.archived ? 'Unarchive' : 'Archive');
     const del = locked
@@ -403,10 +422,11 @@ function openTypes(): void {
       : h('button', {
           class: 'small danger',
           onclick: async () => {
-            await db.deleteType(t.id);
-            data.types = data.types.filter((x) => x.id !== t.id);
-            openTypes();
-            render();
+            const ok = await persist(async () => {
+              await db.deleteType(t.id);
+              data.types = data.types.filter((x) => x.id !== t.id);
+            }, error);
+            if (ok) openTypes();
           },
         }, 'Delete');
     return h('div', { class: 'type-row' }, name, h('label', { class: 'check' }, full, 'Full day'), arch, del);
@@ -425,10 +445,11 @@ function openTypes(): void {
       return;
     }
     const t: EntryType = { id: uid(), name: v, fullDay: newFull.checked, archived: false, order: Math.max(-1, ...data.types.map((x) => x.order ?? 0)) + 1 };
-    await db.saveType(t);
-    data.types.push(t);
-    openTypes();
-    render();
+    const ok = await persist(async () => {
+      await db.saveType(t);
+      data.types.push(t);
+    }, error);
+    if (ok) openTypes();
   };
 
   showDialog(
@@ -464,7 +485,7 @@ function openBackup(): void {
         return;
       }
       await db.replaceAll(parsed);
-      data = parsed;
+      data = { ...parsed, types: sortTypes(parsed.types) };
       render();
       closeDialog();
     } catch (err) {
@@ -487,9 +508,24 @@ function openBackup(): void {
 // ---------- boot ----------
 
 async function boot(): Promise<void> {
-  db.requestPersistence();
-  data = await db.loadAll();
+  try {
+    db.requestPersistence();
+    data = await db.loadAll();
+  } catch (err) {
+    app.replaceChildren(
+      h('p', { class: 'error', role: 'alert' }, `Could not open local storage: ${err instanceof Error ? err.message : String(err)}`),
+    );
+    return;
+  }
   render();
+  // Keep several tabs in sync, and refresh "today" when the app is brought back to the front.
+  db.onExternalChange(async () => {
+    data = await db.loadAll();
+    render();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') render();
+  });
 }
 
 void boot();
