@@ -76,6 +76,13 @@ export function parseHM(s: string): number | null {
   return h * 60 + min;
 }
 
+/** Parse a duration like 39:00 or 0:30. Unlike a clock time, hours may exceed 23. */
+export function parseDuration(s: string): number | null {
+  const m = /^(\d{1,3}):(\d{2})$/.exec(s.trim());
+  if (!m || Number(m[2]) > 59) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 /** Format minutes as H:MM (durations) – keeps sign. */
 export function fmtDuration(min: number): string {
   const r = Math.round(min);

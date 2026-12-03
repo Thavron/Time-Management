@@ -9,6 +9,7 @@ import {
   formatTimeFinal,
   formatTimeTyping,
   monthRange,
+  parseDuration,
   parseHM,
   summarize,
   validateEntry,
@@ -155,5 +156,16 @@ describe('vacationDaysUsed', () => {
     ];
     expect(vacationDaysUsed(2026, entries, S)).toBe(2);
     expect(vacationDaysUsed(2027, entries, S)).toBe(1);
+  });
+});
+
+describe('parseDuration', () => {
+  it('allows hours above 23, unlike clock times', () => {
+    expect(parseDuration('39:00')).toBe(2340);
+    expect(parseDuration('0:30')).toBe(30);
+    expect(parseHM('39:00')).toBeNull();
+  });
+  it('rejects bad input', () => {
+    for (const bad of ['', '39', '1:5', '1:60', 'a:bc', '1000:00']) expect(parseDuration(bad)).toBeNull();
   });
 });
