@@ -1,0 +1,244 @@
+// Pure calculation logic. All durations are whole minutes; times are minutes since 00:00.
+
+export interface EntryType {
+  id: string;
+  name: string;
+  /** Full-day types have no times and credit the daily target. */
+  fullDay: boolean;
+  archived: boolean;
+}
+
+export interface Entry {
+  id: string;
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string;
+  typeId: string;
+  /** Minutes since midnight; absent for full-day types. */
+  start?: number;
+  end?: number;
+}
+
+export interface Settings {
+  weeklyTargetMin: number;
+  /** 0 = Sunday ... 6 = Saturday */
+  workingDays: number[];
+  breakMin: number;
+  breakThresholdMin: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  weeklyTargetMin: 39 * 60,
+  workingDays: [1, 2, 3, 4, 5],
+  breakMin: 30,
+  breakThresholdMin: 6 * 60,
+};
+
+export const DEFAULT_TYPES: EntryType[] = [
+  { id: 'office', name: 'Office', fullDay: false, archived: false },
+  { id: 'home', name: 'Home', fullDay: false, archived: false },
+  { id: 'seminar', name: 'Seminar', fullDay: false, archived: false },
+  { id: 'sick', name: 'Sick', fullDay: true, archived: false },
+  { id: 'school', name: 'School', fullDay: true, archived: false },
+  { id: 'holiday', name: 'Holiday', fullDay: true, archived: false },
+  { id: 'vacation', name: 'Vacation', fullDay: true, archived: false },
+];
+
+// ---------- time formatting / parsing ----------
+
+export function parseHM(s: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+/** Format minutes as H:MM (durations) – keeps sign. */
+export function fmtDuration(min: number): string {
+  const sign = min < 0 ? '-' : '';
+  const a = Math.abs(Math.round(min));
+  return `${sign}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+}
+
+/** Format minutes since midnight as HH:MM (clock times). */
+export function fmtClock(min: number): string {
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+}
+
+/** Signed balance, with explicit + for positive. */
+export function fmtBalance(min: number): string {
+  return (min > 0 ? '+' : '') + fmtDuration(min);
+}
+
+// ---------- dates (local, string based) ----------
+
+export function toDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function fromDateStr(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d, 12, 0, 0); // noon avoids DST edge cases
+}
+
+export function addDays(s: string, n: number): string {
+  const d = fromDateStr(s);
+  d.setDate(d.getDate() + n);
+  return toDateStr(d);
+}
+
+export function weekdayOf(s: string): number {
+  return fromDateStr(s).getDay();
+}
+
+/** Monday .. Sunday containing the date. */
+export function weekRange(s: string): { from: string; to: string } {
+  const offset = (weekdayOf(s) + 6) % 7; // Monday = 0
+  const from = addDays(s, -offset);
+  return { from, to: addDays(from, 6) };
+}
+
+export function monthRange(s: string): { from: string; to: string } {
+  const d = fromDateStr(s);
+  const from = toDateStr(new Date(d.getFullYear(), d.getMonth(), 1, 12));
+  const to = toDateStr(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
+  return { from, to };
+}
+
+export function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// ---------- targets ----------
+
+export function isWorkingDay(date: string, s: Settings): boolean {
+  return s.workingDays.includes(weekdayOf(date));
+}
+
+export function dailyTarget(s: Settings): number {
+  if (s.workingDays.length === 0) return 0;
+  return Math.round(s.weeklyTargetMin / s.workingDays.length);
+}
+
+export function targetFor(date: string, s: Settings): number {
+  return isWorkingDay(date, s) ? dailyTarget(s) : 0;
+}
+
+// ---------- per-day computation ----------
+
+export interface DayResult {
+  date: string;
+  /** Net worked minutes from timed entries (after break deduction). */
+  worked: number;
+  /** Credit from a full-day entry. */
+  credited: number;
+  /** Minutes deducted by the automatic break rule. */
+  breakDeducted: number;
+  /** Total of gaps between timed entries. */
+  gaps: number;
+  target: number;
+}
+
+export function computeDay(
+  date: string,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+): DayResult {
+  const day = entries.filter((e) => e.date === date);
+  const timed = day
+    .filter((e) => e.start !== undefined && e.end !== undefined && !types.get(e.typeId)?.fullDay)
+    .sort((a, b) => a.start! - b.start!);
+
+  let gross = 0;
+  let gaps = 0;
+  timed.forEach((e, i) => {
+    gross += e.end! - e.start!;
+    if (i > 0) gaps += Math.max(0, e.start! - timed[i - 1].end!);
+  });
+
+  let breakDeducted = 0;
+  if (gross >= s.breakThresholdMin) {
+    breakDeducted = Math.max(0, s.breakMin - gaps);
+  }
+
+  const hasFullDay = day.some((e) => types.get(e.typeId)?.fullDay);
+  const target = targetFor(date, s);
+
+  return {
+    date,
+    worked: Math.max(0, gross - breakDeducted),
+    credited: hasFullDay ? target : 0,
+    breakDeducted,
+    gaps,
+    target,
+  };
+}
+
+// ---------- period summary ----------
+
+export interface PeriodSummary {
+  worked: number;
+  credited: number;
+  target: number;
+  /** worked + credited - target */
+  balance: number;
+}
+
+/**
+ * Summarise [from, to]. Target only counts days up to and including `today`,
+ * so unfinished periods read "so far". Worked/credited always count in full.
+ */
+export function summarize(
+  from: string,
+  to: string,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+  today: string,
+): PeriodSummary {
+  let worked = 0;
+  let credited = 0;
+  let target = 0;
+  for (const date of datesBetween(from, to)) {
+    const r = computeDay(date, entries, types, s);
+    worked += r.worked;
+    credited += r.credited;
+    if (date <= today) target += r.target;
+  }
+  return { worked, credited, target, balance: worked + credited - target };
+}
+
+// ---------- validation ----------
+
+/** Returns an error message, or null if the entry may be saved. */
+export function validateEntry(
+  candidate: Entry,
+  existing: Entry[],
+  types: Map<string, EntryType>,
+): string | null {
+  const type = types.get(candidate.typeId);
+  if (!type) return 'Choose a type.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate.date)) return 'Choose a date.';
+
+  const others = existing.filter((e) => e.date === candidate.date && e.id !== candidate.id);
+
+  if (type.fullDay) {
+    if (others.length > 0) return 'This day already has entries; a full-day entry must be alone.';
+    return null;
+  }
+
+  if (candidate.start === undefined || candidate.end === undefined) return 'Enter start and end time.';
+  if (candidate.end <= candidate.start) return 'End must be after start (no overnight entries).';
+
+  for (const o of others) {
+    if (types.get(o.typeId)?.fullDay) return 'This day already has a full-day entry.';
+    if (o.start! < candidate.end && candidate.start < o.end!) {
+      return `Overlaps an existing entry (${fmtClock(o.start!)}–${fmtClock(o.end!)}).`;
+    }
+  }
+  return null;
+}

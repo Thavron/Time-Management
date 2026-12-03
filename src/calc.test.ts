@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_SETTINGS as S,
+  DEFAULT_TYPES,
+  computeDay,
+  dailyTarget,
+  fmtDuration,
+  monthRange,
+  parseHM,
+  summarize,
+  validateEntry,
+  weekRange,
+  type Entry,
+} from './calc';
+
+const types = new Map(DEFAULT_TYPES.map((t) => [t.id, t]));
+const e = (id: string, date: string, typeId: string, s?: string, en?: string): Entry => ({
+  id,
+  date,
+  typeId,
+  start: s ? parseHM(s)! : undefined,
+  end: en ? parseHM(en)! : undefined,
+});
+
+// 2026-12-07 is a Monday
+describe('calc', () => {
+  it('daily target is 7:48', () => expect(fmtDuration(dailyTarget(S))).toBe('7:48'));
+
+  it('deducts 30 min when no gap and >= 6h', () => {
+    const r = computeDay('2026-12-07', [e('1', '2026-12-07', 'office', '08:00', '16:30')], types, S);
+    expect(r.breakDeducted).toBe(30);
+    expect(fmtDuration(r.worked)).toBe('8:00');
+  });
+
+  it('gap counts toward the break; only shortfall deducted', () => {
+    const r = computeDay(
+      '2026-12-07',
+      [e('1', '2026-12-07', 'office', '08:00', '12:00'), e('2', '2026-12-07', 'office', '12:10', '16:30')],
+      types,
+      S,
+    );
+    expect(r.gaps).toBe(10);
+    expect(r.breakDeducted).toBe(20);
+  });
+
+  it('no deduction when gaps >= 30', () => {
+    const r = computeDay(
+      '2026-12-07',
+      [e('1', '2026-12-07', 'office', '08:00', '12:00'), e('2', '2026-12-07', 'home', '12:45', '16:30')],
+      types,
+      S,
+    );
+    expect(r.breakDeducted).toBe(0);
+  });
+
+  it('no deduction under 6h', () => {
+    const r = computeDay('2026-12-07', [e('1', '2026-12-07', 'office', '08:00', '13:59')], types, S);
+    expect(r.breakDeducted).toBe(0);
+  });
+
+  it('full-day credit on working day, none on weekend', () => {
+    const mon = computeDay('2026-12-07', [e('1', '2026-12-07', 'sick')], types, S);
+    const sat = computeDay('2026-12-12', [e('2', '2026-12-12', 'sick')], types, S);
+    expect(mon.credited).toBe(468);
+    expect(sat.credited).toBe(0);
+  });
+
+  it('week range starts Monday', () => {
+    expect(weekRange('2026-12-13')).toEqual({ from: '2026-12-07', to: '2026-12-13' });
+  });
+
+  it('month range', () => expect(monthRange('2026-02-10')).toEqual({ from: '2026-02-01', to: '2026-02-28' }));
+
+  it('full past week balance', () => {
+    const entries = ['07', '08', '09', '10', '11'].map((d) => e(d, `2026-12-${d}`, 'office', '08:00', '16:30'));
+    const r = summarize('2026-12-07', '2026-12-13', entries, types, S, '2026-12-20');
+    expect(r.worked).toBe(5 * 480);
+    expect(r.target).toBe(39 * 60);
+    expect(r.balance).toBe(2400 - 2340);
+  });
+
+  it('current period target counts only through today', () => {
+    const r = summarize('2026-12-07', '2026-12-13', [], types, S, '2026-12-08');
+    expect(r.target).toBe(2 * 468);
+  });
+
+  it('validates overlap, order, full-day exclusivity', () => {
+    const ex = [e('1', '2026-12-07', 'office', '08:00', '12:00')];
+    expect(validateEntry(e('2', '2026-12-07', 'home', '11:00', '13:00'), ex, types)).toMatch(/Overlaps/);
+    expect(validateEntry(e('2', '2026-12-07', 'home', '12:00', '13:00'), ex, types)).toBeNull();
+    expect(validateEntry(e('2', '2026-12-07', 'home', '13:00', '12:00'), ex, types)).toMatch(/after start/);
+    expect(validateEntry(e('2', '2026-12-07', 'sick'), ex, types)).toMatch(/alone/);
+    expect(validateEntry(e('1', '2026-12-07', 'office', '09:00', '12:00'), ex, types)).toBeNull(); // editing self
+  });
+});
