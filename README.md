@@ -43,4 +43,4 @@ The output in `dist/` is plain static files and can be hosted anywhere (for exam
 
 ## Contributing rules
 
-See [CLAUDE.md](CLAUDE.md): never work on `main`, use `feature/` and `fix/` branches, and keep this README up to date.
+See [CLAUDE.md](CLAUDE.md): never work on `main`, use `feature/` and `fix/` branches, delete a branch after its pull request is completed, and keep this README up to date.
