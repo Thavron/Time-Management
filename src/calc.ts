@@ -229,6 +229,27 @@ export function summarize(
   s: Settings,
   today: string,
 ): PeriodSummary {
+  return toSummary(sumRange(from, to, entries, types, s, today));
+}
+
+function toSummary(r: { worked: number; credited: number; target: number }): PeriodSummary {
+  return {
+    worked: r.worked,
+    credited: Math.round(r.credited),
+    target: Math.round(r.target),
+    balance: Math.round(r.worked + r.credited - r.target),
+  };
+}
+
+/** Unrounded sums, so spans can be added up exactly and rounded once. */
+function sumRange(
+  from: string,
+  to: string,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+  today: string,
+) {
   let worked = 0;
   let credited = 0;
   let target = 0;
@@ -238,12 +259,67 @@ export function summarize(
     credited += r.credited;
     if (date <= today) target += r.target;
   }
-  return {
-    worked,
-    credited: Math.round(credited),
-    target: Math.round(target),
-    balance: Math.round(worked + credited - target),
-  };
+  return { worked, credited, target };
+}
+
+// ---------- carry-over and year ----------
+
+/**
+ * First day of the month of the earliest entry. Carry-over and the year view count from here,
+ * so empty history before you started tracking is not a deficit.
+ */
+export function trackingStart(entries: Entry[]): string | undefined {
+  const first = entries.reduce<string | undefined>((m, e) => (m === undefined || e.date < m ? e.date : m), undefined);
+  return first === undefined ? undefined : monthRange(first).from;
+}
+
+/** Balance of everything from the tracking start up to the day before `from`. */
+export function carryOver(
+  from: string,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+  today: string,
+): number {
+  return Math.round(rawCarry(from, entries, types, s, today));
+}
+
+function rawCarry(from: string, entries: Entry[], types: Map<string, EntryType>, s: Settings, today: string): number {
+  const start = trackingStart(entries);
+  if (start === undefined || start >= from) return 0;
+  const r = sumRange(start, addDays(from, -1), entries, types, s, today);
+  return r.worked + r.credited - r.target;
+}
+
+export interface MonthRow extends PeriodSummary {
+  /** 0 = January */
+  month: number;
+  /** Month start date, YYYY-MM-DD */
+  from: string;
+  /** Carry-over plus the balance of every month up to and including this one. */
+  running: number;
+}
+
+export function yearRows(
+  year: number,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+  today: string,
+): { rows: MonthRow[]; total: PeriodSummary; carryIn: number } {
+  let running = rawCarry(`${year}-01-01`, entries, types, s, today);
+  const carryIn = Math.round(running);
+  const start = trackingStart(entries);
+  const rows = Array.from({ length: 12 }, (_, month) => {
+    const { from, to } = monthRange(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+    // Months before tracking started stay empty instead of showing a deficit.
+    const raw = start !== undefined && to >= start ? sumRange(from, to, entries, types, s, today) : { worked: 0, credited: 0, target: 0 };
+    running += raw.worked + raw.credited - raw.target;
+    return { ...toSummary(raw), month, from, running: Math.round(running) };
+  });
+  const yearFrom = start !== undefined && start > `${year}-01-01` ? start : `${year}-01-01`;
+  const total = summarize(yearFrom, `${year}-12-31`, entries, types, s, today);
+  return { rows, total, carryIn };
 }
 
 // ---------- validation ----------

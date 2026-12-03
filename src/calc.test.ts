@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS as S,
   DEFAULT_TYPES,
+  carryOver,
   computeDay,
   dailyTarget,
   fmtDuration,
@@ -12,6 +13,7 @@ import {
   summarize,
   validateEntry,
   weekRange,
+  yearRows,
   type Entry,
 } from './calc';
 
@@ -109,5 +111,34 @@ describe('calc', () => {
     expect(formatTimeFinal('830')).toBe('08:30');
     expect(formatTimeFinal('15')).toBe('15:00');
     expect(formatTimeFinal('')).toBe('');
+  });
+});
+
+// first entry Mon 2026-12-07: 08:00-16:30 = 8:00 worked after the 30 min break, target 7:48 per working day
+describe('carry-over and year view', () => {
+  const entries = [e('a', '2026-12-07', 'office', '08:00', '16:30')];
+  const today = '2026-12-20';
+
+  it('is 0 without entries or before tracking started', () => {
+    expect(carryOver('2026-12-14', [], types, S, today)).toBe(0);
+    expect(carryOver('2026-12-01', entries, types, S, today)).toBe(0);
+  });
+
+  it('counts from the start of the first entry month', () => {
+    const expected = summarize('2026-12-01', '2026-12-13', entries, types, S, today).balance;
+    expect(carryOver('2026-12-14', entries, types, S, today)).toBe(expected);
+  });
+
+  it('year rows leave months before tracking empty and chain the running balance', () => {
+    const { rows, total, carryIn } = yearRows(2026, entries, types, S, today);
+    expect(carryIn).toBe(0);
+    expect(rows[10]).toMatchObject({ target: 0, balance: 0, running: 0 });
+    expect(rows[11].balance).toBe(summarize('2026-12-01', '2026-12-31', entries, types, S, today).balance);
+    expect(rows[11].running).toBe(total.balance);
+  });
+
+  it('next year carries in the previous year end balance', () => {
+    const { total } = yearRows(2026, entries, types, S, today);
+    expect(yearRows(2027, entries, types, S, today).carryIn).toBe(total.balance);
   });
 });
