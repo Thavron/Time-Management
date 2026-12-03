@@ -159,6 +159,12 @@ export async function replaceAll(d: Data): Promise<void> {
   );
 }
 
-export function requestPersistence(): void {
-  void navigator.storage?.persist?.();
+/** Ask the browser not to evict our data. Resolves to whether storage is now protected. */
+export async function requestPersistence(): Promise<boolean> {
+  if (!navigator.storage?.persist) return false;
+  return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+}
+
+export async function isPersisted(): Promise<boolean> {
+  return (await navigator.storage?.persisted?.()) ?? false;
 }
