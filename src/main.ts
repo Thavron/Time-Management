@@ -105,7 +105,7 @@ function render(): void {
       card('Target', fmtDuration(sum.target)),
       card('Balance', fmtBalance(sum.balance), sum.balance > 0 ? 'pos' : sum.balance < 0 ? 'neg' : ''),
     ),
-    ...datesBetween(range.from, range.to).map((d) => dayBlock(d, today, types)),
+    calendarGrid(range.from, range.to, today, types),
   );
 }
 
@@ -122,38 +122,75 @@ function shiftMonth(s: string, dir: number): string {
   return toDateStr(new Date(d.getFullYear(), d.getMonth() + dir, 1, 12));
 }
 
-function dayBlock(date: string, today: string, types: Map<string, EntryType>): HTMLElement {
+function calendarGrid(from: string, to: string, today: string, types: Map<string, EntryType>): HTMLElement {
+  const lead = (fromDateStr(from).getDay() + 6) % 7; // blanks before the 1st (Monday-first)
+  return h(
+    'div',
+    { class: 'grid' },
+    ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n) => h('div', { class: 'weekday' }, n)),
+    ...Array.from({ length: lead }, () => h('div', { class: 'blank' })),
+    ...datesBetween(from, to).map((d) => dayCard(d, today, types)),
+  );
+}
+
+function dayCard(date: string, today: string, types: Map<string, EntryType>): HTMLElement {
   const r = computeDay(date, data.entries, types, data.settings);
   const dayEntries = data.entries
     .filter((e) => e.date === date)
     .sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
 
   const total = r.worked + r.credited;
-  const parts = [`${fmtDuration(total)} / ${fmtDuration(r.target)}`];
-  if (r.breakDeducted > 0) parts.push(`break −${fmtDuration(r.breakDeducted)}`);
+  const d = fromDateStr(date);
+  const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
+  const mo = d.toLocaleDateString('en-GB', { month: 'short' });
 
-  const weekday = fromDateStr(date).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
   return h(
     'section',
     { class: `day${date === today ? ' today' : ''}${isWorkingDay(date, data.settings) ? '' : ' off'}` },
     h(
       'div',
       { class: 'day-head' },
-      h('span', { class: 'name' }, weekday),
-      h('span', { class: 'totals' }, parts.join(' · ')),
-      h('button', { class: 'small', onclick: () => openEntry({ id: '', date, typeId: '' }), 'aria-label': `Add entry on ${date}` }, '+'),
+      h('span', { class: 'name' }, h('span', { class: 'num' }, String(d.getDate())), h('span', { class: 'dow' }, h('span', { class: 'wd' }, `${wd} `), mo)),
+      h('button', { class: 'small', onclick: () => openEntry({ id: '', date, typeId: '' }), 'aria-label': `Add entry on ${date}`, title: 'Add entry' }, '+'),
     ),
-    ...dayEntries.map((e) => {
-      const t = types.get(e.typeId);
-      const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)} – ${fmtClock(e.end!)}`;
-      return h(
-        'div',
-        { class: 'entry' },
-        h('span', {}, when, h('span', { class: 'type' }, t?.name ?? '?')),
-        h('button', { class: 'small', onclick: () => openEntry(e) }, 'Edit'),
-      );
-    }),
+    h(
+      'div',
+      { class: 'entries' },
+      ...dayEntries.map((e) => {
+        const t = types.get(e.typeId);
+        const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)}–${fmtClock(e.end!)}`;
+        return h(
+          'button',
+          { class: 'entry', onclick: () => openEntry(e), title: 'Edit entry' },
+          h('span', { class: 'when' }, when),
+          h('span', { class: 'type' }, t?.name ?? '?'),
+        );
+      }),
+    ),
+    h(
+      'div',
+      { class: 'totals' },
+      h('b', {}, fmtDuration(total)),
+      ` / ${fmtDuration(r.target)}`,
+      r.breakDeducted > 0 ? h('div', { class: 'brk' }, `break −${fmtDuration(r.breakDeducted)}`) : null,
+    ),
   );
+}
+
+// ---------- time input mask: 700 -> 7:00, 1525 -> 15:25 ----------
+
+function maskTime(input: HTMLInputElement): void {
+  input.addEventListener('input', () => {
+    const d = input.value.replace(/\D/g, '').slice(0, 4);
+    input.value = d.length >= 3 ? `${d.slice(0, d.length - 2)}:${d.slice(-2)}` : d;
+  });
+  input.addEventListener('blur', () => {
+    const d = input.value.replace(/\D/g, '');
+    if (d.length === 0) return;
+    const hh = d.length <= 2 ? d : d.slice(0, d.length - 2);
+    const mm = d.length <= 2 ? '00' : d.slice(-2);
+    input.value = `${hh.padStart(2, '0')}:${mm}`;
+  });
 }
 
 // ---------- dialog plumbing ----------
@@ -180,7 +217,7 @@ function openEntry(initial: Entry): void {
   const types = typeMap();
   const selectable = data.types.filter((t) => !t.archived || t.id === initial.typeId);
   const defaultType =
-    initial.typeId || (selectable.some((t) => t.id === lastTypeId) ? lastTypeId! : selectable[0]?.id) || '';
+    initial.typeId || (selectable.some((t) => t.id === lastTypeId) ? lastTypeId! : (selectable.find((t) => !t.fullDay) ?? selectable[0])?.id) || '';
 
   const date = h('input', { type: 'date', value: initial.date }) as HTMLInputElement;
   const typeSel = h(
@@ -196,6 +233,8 @@ function openEntry(initial: Entry): void {
     type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5,
     value: initial.end !== undefined ? fmtClock(initial.end) : '',
   }) as HTMLInputElement;
+  maskTime(start);
+  maskTime(end);
   const timesBox = h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End'), end));
   const error = h('div', { class: 'error', role: 'alert' });
 
@@ -375,7 +414,7 @@ function openTypes(): void {
       error.textContent = 'A type with this name already exists.';
       return;
     }
-    const t: EntryType = { id: uid(), name: v, fullDay: newFull.checked, archived: false };
+    const t: EntryType = { id: uid(), name: v, fullDay: newFull.checked, archived: false, order: Math.max(-1, ...data.types.map((x) => x.order ?? 0)) + 1 };
     await db.saveType(t);
     data.types.push(t);
     openTypes();

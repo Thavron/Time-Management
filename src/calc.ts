@@ -6,6 +6,8 @@ export interface EntryType {
   /** Full-day types have no times and credit the daily target. */
   fullDay: boolean;
   archived: boolean;
+  /** Display order (lower first). */
+  order?: number;
 }
 
 export interface Entry {
@@ -33,7 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   breakThresholdMin: 6 * 60,
 };
 
-export const DEFAULT_TYPES: EntryType[] = [
+export const DEFAULT_TYPES: EntryType[] = ([
   { id: 'office', name: 'Office', fullDay: false, archived: false },
   { id: 'home', name: 'Home', fullDay: false, archived: false },
   { id: 'seminar', name: 'Seminar', fullDay: false, archived: false },
@@ -41,7 +43,17 @@ export const DEFAULT_TYPES: EntryType[] = [
   { id: 'school', name: 'School', fullDay: true, archived: false },
   { id: 'holiday', name: 'Holiday', fullDay: true, archived: false },
   { id: 'vacation', name: 'Vacation', fullDay: true, archived: false },
-];
+] as EntryType[]).map((t, i) => ({ ...t, order: i }));
+
+/** Stable display order: explicit order, then defaults' position, then name. */
+export function sortTypes(types: EntryType[]): EntryType[] {
+  const rank = (t: EntryType) => t.order ?? DEFAULT_TYPES.findIndex((d) => d.id === t.id);
+  return [...types].sort((a, b) => {
+    const ra = rank(a) < 0 ? 1000 : rank(a);
+    const rb = rank(b) < 0 ? 1000 : rank(b);
+    return ra - rb || a.name.localeCompare(b.name);
+  });
+}
 
 // ---------- time formatting / parsing ----------
 

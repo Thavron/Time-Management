@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_TYPES, type Entry, type EntryType, type Settings } from './calc';
+import { DEFAULT_SETTINGS, DEFAULT_TYPES, sortTypes, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -59,6 +59,7 @@ export async function loadAll(): Promise<Data> {
   const entries = await getAll<Entry>(db, 'entries');
   const stored = await getKey<Settings>(db, 'meta', 'settings');
   db.close();
+  types = sortTypes(types);
   return { entries, types, settings: { ...DEFAULT_SETTINGS, ...stored } };
 }
 
