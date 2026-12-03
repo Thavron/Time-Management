@@ -18,7 +18,11 @@ export interface Entry {
   /** Minutes since midnight; absent for full-day types. */
   start?: number;
   end?: number;
+  /** Optional free text, at most NOTE_MAX characters. */
+  note?: string;
 }
+
+export const NOTE_MAX = 200;
 
 export interface Settings {
   weeklyTargetMin: number;

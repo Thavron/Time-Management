@@ -61,6 +61,25 @@ describe('delete entry', () => {
   });
 });
 
+describe('entry note', () => {
+  it('saves a trimmed note and clears it when emptied', async () => {
+    openEntry(entry);
+    const note = document.querySelector<HTMLInputElement>('input[maxlength="200"]')!;
+    note.value = '  client visit ';
+    click('Save');
+    await tick();
+    expect(db.saveEntry).toHaveBeenLastCalledWith({ ...entry, note: 'client visit' });
+
+    openEntry(state.data.entries[0]);
+    const again = document.querySelector<HTMLInputElement>('input[maxlength="200"]')!;
+    expect(again.value).toBe('client visit');
+    again.value = '';
+    click('Save');
+    await tick();
+    expect(db.saveEntry).toHaveBeenLastCalledWith(entry);
+  });
+});
+
 describe('backup dialog', () => {
   it('reports unprotected storage', async () => {
     openBackup();

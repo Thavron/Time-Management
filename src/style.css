@@ -70,3 +70,5 @@ input[type=text], input[type=date], select { width: 100%; font: inherit; padding
 .year th:first-child, .year td:first-child { text-align: left; }
 .year tbody th { font-weight: 400; }
 .year .link { border: 0; background: none; color: inherit; padding: 0; text-decoration: underline; cursor: pointer; font: inherit; }
+
+.entry .note { display: block; max-width: 100%; color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_TYPES, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
+import { DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -134,6 +134,10 @@ export function parseImport(text: string): Data {
       throw new Error('Backup contains an invalid entry.');
     }
     const entry: Entry = { id: e.id, date: e.date, typeId: e.typeId };
+    if (e.note !== undefined) {
+      if (typeof e.note !== 'string' || e.note.length > NOTE_MAX) throw new Error('Backup contains an invalid note.');
+      if (e.note) entry.note = e.note;
+    }
     if (!type.fullDay) {
       if (!isMinutes(e.start) || !isMinutes(e.end) || e.end > 24 * 60) throw new Error('Backup contains an entry with bad times.');
       entry.start = e.start;
