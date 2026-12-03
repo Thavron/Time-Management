@@ -2,6 +2,7 @@ import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import {
   addDays,
+  carryOver,
   computeDay,
   fmtBalance,
   fmtClock,
@@ -12,8 +13,10 @@ import {
   summarize,
   toDateStr,
   weekRange,
+  yearRows,
   datesBetween,
   type EntryType,
+  type MonthRow,
 } from './calc';
 import * as db from './db';
 import { dialog, h } from './dom';
@@ -35,16 +38,23 @@ state.render = render;
 function render(): void {
   const types = typeMap();
   const today = toDateStr(new Date());
-  const range = state.scope === 'week' ? weekRange(state.anchor) : monthRange(state.anchor);
-  const sum = summarize(range.from, range.to, state.data.entries, types, state.data.settings, today);
+  const range =
+    state.scope === 'week' ? weekRange(state.anchor) : state.scope === 'month' ? monthRange(state.anchor) : yearRange(state.anchor);
+  const { entries, settings } = state.data;
+  const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), entries, types, settings, today) : null;
+  const sum = year?.total ?? summarize(range.from, range.to, entries, types, settings, today);
+  const carry = year?.carryIn ?? carryOver(range.from, entries, types, settings, today);
 
   const label =
     state.scope === 'week'
       ? `${fmtDate(range.from)} – ${fmtDate(range.to)}`
-      : fromDateStr(state.anchor).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+      : state.scope === 'year'
+        ? String(fromDateStr(state.anchor).getFullYear())
+        : fromDateStr(state.anchor).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
   const step = (dir: number) => {
-    state.anchor = state.scope === 'week' ? addDays(state.anchor, 7 * dir) : shiftMonth(state.anchor, dir);
+    state.anchor =
+      state.scope === 'week' ? addDays(state.anchor, 7 * dir) : shiftMonth(state.anchor, state.scope === 'year' ? 12 * dir : dir);
     render();
   };
 
@@ -66,6 +76,7 @@ function render(): void {
       { class: 'bar' },
       h('button', { 'aria-pressed': state.scope === 'week', onclick: () => ((state.scope = 'week'), render()) }, 'Week'),
       h('button', { 'aria-pressed': state.scope === 'month', onclick: () => ((state.scope = 'month'), render()) }, 'Month'),
+      h('button', { 'aria-pressed': state.scope === 'year', onclick: () => ((state.scope = 'year'), render()) }, 'Year'),
       h('button', { onclick: () => step(-1), 'aria-label': 'Previous' }, '‹'),
       h('span', { class: 'label' }, label),
       h('button', { onclick: () => step(1), 'aria-label': 'Next' }, '›'),
@@ -77,9 +88,50 @@ function render(): void {
       card('Worked', fmtDuration(sum.worked)),
       card('Credited', fmtDuration(sum.credited)),
       card('Target', fmtDuration(sum.target)),
-      card('Balance', fmtBalance(sum.balance), sum.balance > 0 ? 'pos' : sum.balance < 0 ? 'neg' : ''),
+      card('Balance', fmtBalance(sum.balance), signClass(sum.balance)),
+      card('Carry-over', fmtBalance(carry), signClass(carry)),
+      card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
     ),
-    calendarGrid(range.from, range.to, today, types),
+    year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
+  );
+}
+
+const signClass = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+
+function yearRange(s: string): { from: string; to: string } {
+  const y = fromDateStr(s).getFullYear();
+  return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+
+function yearTable(rows: MonthRow[]): HTMLElement {
+  const row = (r: MonthRow) =>
+    h(
+      'tr',
+      {},
+      h(
+        'th',
+        { scope: 'row' },
+        h(
+          'button',
+          { class: 'link', onclick: () => ((state.scope = 'month'), (state.anchor = r.from), render()) },
+          fromDateStr(r.from).toLocaleDateString('en-GB', { month: 'long' }),
+        ),
+      ),
+      h('td', {}, fmtDuration(r.worked)),
+      h('td', {}, fmtDuration(r.credited)),
+      h('td', {}, fmtDuration(r.target)),
+      h('td', { class: signClass(r.balance) }, fmtBalance(r.balance)),
+      h('td', { class: signClass(r.running) }, fmtBalance(r.running)),
+    );
+  return h(
+    'table',
+    { class: 'year' },
+    h(
+      'thead',
+      {},
+      h('tr', {}, ...['Month', 'Worked', 'Credited', 'Target', 'Balance', 'Running'].map((t) => h('th', { scope: 'col' }, t))),
+    ),
+    h('tbody', {}, ...rows.map(row)),
   );
 }
 
