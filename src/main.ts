@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import {
   addDays,
   carryOver,
+  vacationDaysUsed,
   computeDay,
   fmtBalance,
   fmtClock,
@@ -91,9 +92,19 @@ function render(): void {
       card('Balance', fmtBalance(sum.balance), signClass(sum.balance)),
       card('Carry-over', fmtBalance(carry), signClass(carry)),
       card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
+      vacationCard(),
     ),
     year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
   );
+}
+
+function vacationCard(): HTMLElement | null {
+  const { vacationDays } = state.data.settings;
+  if (vacationDays === 0) return null;
+  const year = fromDateStr(state.anchor).getFullYear();
+  const used = vacationDaysUsed(year, state.data.entries, state.data.settings);
+  const left = vacationDays - used;
+  return card(`Vacation ${year}`, `${used} / ${vacationDays} d`, left < 0 ? 'neg' : '', `${Math.abs(left)} d ${left < 0 ? 'over' : 'left'}`);
 }
 
 const signClass = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
@@ -135,8 +146,8 @@ function yearTable(rows: MonthRow[]): HTMLElement {
   );
 }
 
-function card(title: string, value: string, cls = ''): HTMLElement {
-  return h('div', { class: 'card' }, h('small', {}, title), h('b', { class: cls }, value));
+function card(title: string, value: string, cls = '', sub = ''): HTMLElement {
+  return h('div', { class: 'card' }, h('small', {}, title), h('b', { class: cls }, value), sub ? h('small', {}, sub) : null);
 }
 
 function fmtDate(s: string): string {

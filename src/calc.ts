@@ -30,6 +30,8 @@ export interface Settings {
   workingDays: number[];
   breakMin: number;
   breakThresholdMin: number;
+  /** Vacation days per year; 0 turns the counter off. */
+  vacationDays: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,7 +39,11 @@ export const DEFAULT_SETTINGS: Settings = {
   workingDays: [1, 2, 3, 4, 5],
   breakMin: 30,
   breakThresholdMin: 6 * 60,
+  vacationDays: 0,
 };
+
+/** The default "Vacation" type. The counter counts entries of this type. */
+export const VACATION_TYPE_ID = 'vacation';
 
 export const DEFAULT_TYPES: EntryType[] = ([
   { id: 'office', name: 'Office', fullDay: false, archived: false },
@@ -324,6 +330,15 @@ export function yearRows(
   const yearFrom = start !== undefined && start > `${year}-01-01` ? start : `${year}-01-01`;
   const total = summarize(yearFrom, `${year}-12-31`, entries, types, s, today);
   return { rows, total, carryIn };
+}
+
+/** Working days in `year` with a Vacation entry (weekend vacation does not use up the allowance). */
+export function vacationDaysUsed(year: number, entries: Entry[], s: Settings): number {
+  const days = new Set<string>();
+  for (const e of entries) {
+    if (e.typeId === VACATION_TYPE_ID && e.date.startsWith(`${year}-`) && isWorkingDay(e.date, s)) days.add(e.date);
+  }
+  return days.size;
 }
 
 // ---------- validation ----------

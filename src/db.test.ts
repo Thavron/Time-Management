@@ -38,6 +38,8 @@ describe('parseImport', () => {
   it('rejects bad settings', () => {
     expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, workingDays: 5 } })).toThrow(/settings/);
     expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, weeklyTargetMin: '39' } })).toThrow(/settings/);
+    expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, vacationDays: 400 } })).toThrow(/settings/);
+    expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, vacationDays: 2.5 } })).toThrow(/settings/);
   });
 
   it('keeps a note and rejects an invalid one', () => {

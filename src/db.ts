@@ -120,6 +120,7 @@ export function parseImport(text: string): Data {
   const settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };
   const wd = settings.workingDays;
   if (
+    !isMinutes(settings.vacationDays) || settings.vacationDays > 366 ||
     !isMinutes(settings.weeklyTargetMin) || !isMinutes(settings.breakMin) || !isMinutes(settings.breakThresholdMin) ||
     !Array.isArray(wd) || wd.length === 0 || !wd.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
   ) {
