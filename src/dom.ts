@@ -14,7 +14,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
     else if (k === 'class') el.className = String(v);
-    else if (v === true) el.setAttribute(k, '');
+    else if (v === true && !k.startsWith('aria-')) el.setAttribute(k, '');
     else if (v !== false && v != null) el.setAttribute(k, String(v));
   }
   for (const c of children) if (c) el.append(c);

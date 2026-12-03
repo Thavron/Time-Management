@@ -40,22 +40,34 @@ function render(): void {
   const types = typeMap();
   const today = toDateStr(new Date());
   const range =
-    state.scope === 'week' ? weekRange(state.anchor) : state.scope === 'month' ? monthRange(state.anchor) : yearRange(state.anchor);
+    state.scope === 'day'
+      ? { from: state.anchor, to: state.anchor }
+      : state.scope === 'week'
+        ? weekRange(state.anchor)
+        : state.scope === 'month'
+          ? monthRange(state.anchor)
+          : yearRange(state.anchor);
   const { entries, settings } = state.data;
   const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), entries, types, settings, today) : null;
   const sum = year?.total ?? summarize(range.from, range.to, entries, types, settings, today);
   const carry = year?.carryIn ?? carryOver(range.from, entries, types, settings, today);
 
   const label =
-    state.scope === 'week'
-      ? `${fmtDate(range.from)} – ${fmtDate(range.to)}`
-      : state.scope === 'year'
+    state.scope === 'day'
+      ? fromDateStr(state.anchor).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+      : state.scope === 'week'
+        ? `${fmtDate(range.from)} – ${fmtDate(range.to)}`
+        : state.scope === 'year'
         ? String(fromDateStr(state.anchor).getFullYear())
         : fromDateStr(state.anchor).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
   const step = (dir: number) => {
     state.anchor =
-      state.scope === 'week' ? addDays(state.anchor, 7 * dir) : shiftMonth(state.anchor, state.scope === 'year' ? 12 * dir : dir);
+      state.scope === 'day'
+        ? addDays(state.anchor, dir)
+        : state.scope === 'week'
+          ? addDays(state.anchor, 7 * dir)
+          : shiftMonth(state.anchor, state.scope === 'year' ? 12 * dir : dir);
     render();
   };
 
@@ -75,13 +87,22 @@ function render(): void {
     h(
       'div',
       { class: 'bar' },
-      h('button', { 'aria-pressed': state.scope === 'week', onclick: () => ((state.scope = 'week'), render()) }, 'Week'),
-      h('button', { 'aria-pressed': state.scope === 'month', onclick: () => ((state.scope = 'month'), render()) }, 'Month'),
-      h('button', { 'aria-pressed': state.scope === 'year', onclick: () => ((state.scope = 'year'), render()) }, 'Year'),
-      h('button', { onclick: () => step(-1), 'aria-label': 'Previous' }, '‹'),
-      h('span', { class: 'label' }, label),
-      h('button', { onclick: () => step(1), 'aria-label': 'Next' }, '›'),
-      h('button', { onclick: () => ((state.anchor = today), render()) }, 'Today'),
+      h(
+        'div',
+        { class: 'scopes' },
+        h('button', { class: 'mobile-only', 'aria-pressed': state.scope === 'day', onclick: () => ((state.scope = 'day'), render()) }, 'Day'),
+        h('button', { 'aria-pressed': state.scope === 'week', onclick: () => ((state.scope = 'week'), render()) }, 'Week'),
+        h('button', { 'aria-pressed': state.scope === 'month', onclick: () => ((state.scope = 'month'), render()) }, 'Month'),
+        h('button', { 'aria-pressed': state.scope === 'year', onclick: () => ((state.scope = 'year'), render()) }, 'Year'),
+      ),
+      h(
+        'div',
+        { class: 'nav' },
+        h('button', { onclick: () => step(-1), 'aria-label': 'Previous' }, '‹'),
+        h('span', { class: 'label' }, label),
+        h('button', { onclick: () => step(1), 'aria-label': 'Next' }, '›'),
+        h('button', { onclick: () => ((state.anchor = today), render()) }, 'Today'),
+      ),
     ),
     h(
       'div',
@@ -94,8 +115,55 @@ function render(): void {
       card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
       vacationCard(),
     ),
-    year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
+    state.scope === 'day' ? dayView(today, types) : year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
   );
+}
+
+/** Phone view: one day at a time, a strip to jump within the week, swipe left/right for next/previous day. */
+function dayView(today: string, types: Map<string, EntryType>): HTMLElement {
+  const { entries, settings } = state.data;
+  const week = weekRange(state.anchor);
+  const w = summarize(week.from, week.to, entries, types, settings, today);
+  const strip = h(
+    'div',
+    { class: 'strip' },
+    ...datesBetween(week.from, week.to).map((d) => {
+      const r = computeDay(d, entries, types, settings);
+      const date = fromDateStr(d);
+      return h(
+        'button',
+        {
+          class: d === today ? 'today' : '',
+          'aria-pressed': d === state.anchor,
+          'aria-label': date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
+          onclick: () => ((state.anchor = d), render()),
+        },
+        h('small', {}, date.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)),
+        h('b', {}, String(date.getDate())),
+        h('small', {}, fmtDuration(r.worked + r.credited)),
+      );
+    }),
+  );
+  const view = h(
+    'div',
+    { class: 'dayview' },
+    strip,
+    dayCard(state.anchor, today, types),
+    h('button', { class: 'primary big', onclick: () => openEntry({ id: '', date: state.anchor, typeId: '' }) }, '+ Add entry'),
+    h('p', { class: 'muted' }, `Week ${fmtDate(week.from)} – ${fmtDate(week.to)}: worked ${fmtDuration(w.worked + w.credited)}, target ${fmtDuration(w.target)}, balance ${fmtBalance(w.balance)}`),
+  );
+  let x0 = 0;
+  let y0 = 0;
+  view.addEventListener('touchstart', (ev) => ((x0 = ev.touches[0].clientX), (y0 = ev.touches[0].clientY)), { passive: true });
+  view.addEventListener('touchend', (ev) => {
+    const dx = ev.changedTouches[0].clientX - x0;
+    const dy = ev.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 40) {
+      state.anchor = addDays(state.anchor, dx < 0 ? 1 : -1);
+      render();
+    }
+  });
+  return view;
 }
 
 function vacationCard(): HTMLElement | null {
@@ -228,6 +296,7 @@ async function boot(): Promise<void> {
     );
     return;
   }
+  if (window.matchMedia?.('(max-width: 760px)').matches) state.scope = 'day'; // phones start on the day view
   render();
   // Keep several tabs in sync, and refresh "today" when the app is brought back to the front.
   db.onExternalChange(async () => {
