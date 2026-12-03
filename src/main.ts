@@ -270,6 +270,16 @@ function openEntry(initial: Entry): void {
     closeDialog();
   };
 
+  for (const field of [date, typeSel, start, end]) {
+    field.addEventListener('keydown', (ev) => {
+      if ((ev as KeyboardEvent).key !== 'Enter') return;
+      ev.preventDefault();
+      start.dispatchEvent(new Event('blur')); // apply time formatting first
+      end.dispatchEvent(new Event('blur'));
+      void save();
+    });
+  }
+
   const remove = async () => {
     if (!confirm('Delete this entry?')) return;
     await persist(async () => {
