@@ -34,6 +34,7 @@ beforeEach(() => {
   document.getElementById('toast')?.remove();
   state.data = { entries: [{ ...entry }], types: DEFAULT_TYPES.map((t) => ({ ...t })), settings: DEFAULT_SETTINGS };
   state.render = vi.fn();
+  state.lastTypeId = undefined;
 });
 
 describe('delete entry', () => {
@@ -77,6 +78,30 @@ describe('quick type selection', () => {
   it('does not steal focus when editing an entry', () => {
     openEntry(entry);
     expect(document.activeElement).not.toBe(document.querySelector('select'));
+  });
+});
+
+describe('time picker on touch screens', () => {
+  it('uses native time inputs and saves their value', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('coarse') })) as typeof window.matchMedia;
+    try {
+      openEntry({ id: '', date: '2026-12-08', typeId: '' });
+      const times = [...document.querySelectorAll<HTMLInputElement>('input[type="time"]')];
+      expect(times).toHaveLength(2);
+      times[0].value = '08:15';
+      times[1].value = '16:45';
+      click('Save');
+      await tick();
+      expect(db.saveEntry).toHaveBeenCalledWith(expect.objectContaining({ typeId: 'office', start: 495, end: 1005 }));
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
+  });
+
+  it('keeps typed text inputs otherwise', () => {
+    openEntry({ id: '', date: '2026-12-08', typeId: '' });
+    expect(document.querySelectorAll('input[type="time"]')).toHaveLength(0);
+    expect(document.querySelector('input[placeholder="HH:MM"]')).not.toBeNull();
   });
 });
 

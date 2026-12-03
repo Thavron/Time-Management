@@ -45,17 +45,22 @@ export function openEntry(initial: Entry): void {
     {},
     ...selectable.map((t) => h('option', { value: t.id, selected: t.id === defaultType }, t.name)),
   ) as HTMLSelectElement;
-  const start = h('input', {
-    type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5,
-    value: initial.start !== undefined ? fmtClock(initial.start) : '',
-  }) as HTMLInputElement;
-  const end = h('input', {
-    type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5,
-    value: initial.end !== undefined ? fmtClock(initial.end) : '',
-  }) as HTMLInputElement;
+  // Touch screens get the native time picker (wheel), so no keyboard is needed; other screens keep the typed HH:MM mask.
+  const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const timeInput = (minutes: number | undefined) =>
+    h(
+      'input',
+      touch
+        ? { type: 'time', step: 60, value: minutes !== undefined ? fmtClock(minutes) : '' }
+        : { type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5, value: minutes !== undefined ? fmtClock(minutes) : '' },
+    ) as HTMLInputElement;
+  const start = timeInput(initial.start);
+  const end = timeInput(initial.end);
   const note = h('input', { type: 'text', maxlength: NOTE_MAX, placeholder: 'Optional', value: initial.note ?? '' }) as HTMLInputElement;
-  maskTime(start);
-  maskTime(end);
+  if (!touch) {
+    maskTime(start);
+    maskTime(end);
+  }
   const timesBox = h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End'), end));
   const error = h('div', { class: 'error', role: 'alert' });
 
