@@ -4,12 +4,14 @@ import { DEFAULT_SETTINGS, DEFAULT_TYPES } from './calc';
 
 vi.mock('./db', () => ({
   saveEntry: vi.fn(async () => {}),
+  saveSettings: vi.fn(async () => {}),
   deleteEntry: vi.fn(async () => {}),
   isPersisted: vi.fn(async () => false),
 }));
 
 import * as db from './db';
 let openEntry: typeof import('./dialogs').openEntry;
+let openSettings: typeof import('./dialogs').openSettings;
 let openBackup: typeof import('./dialogs').openBackup;
 let state: typeof import('./state').state;
 
@@ -23,7 +25,7 @@ beforeAll(async () => {
   const d = document.getElementById('dialog') as HTMLDialogElement;
   d.showModal = () => d.setAttribute('open', '');
   d.close = () => d.removeAttribute('open');
-  ({ openEntry, openBackup } = await import('./dialogs'));
+  ({ openEntry, openBackup, openSettings } = await import('./dialogs'));
   ({ state } = await import('./state'));
 });
 
@@ -77,6 +79,27 @@ describe('entry note', () => {
     click('Save');
     await tick();
     expect(db.saveEntry).toHaveBeenLastCalledWith(entry);
+  });
+});
+
+describe('settings dialog', () => {
+  it('saves the default settings with a vacation allowance (weekly target 39:00)', async () => {
+    openSettings();
+    document.querySelector<HTMLInputElement>('input[type="number"]')!.value = '25';
+    click('Save');
+    await tick();
+    expect(document.querySelector('.error')?.textContent).toBe('');
+    expect(db.saveSettings).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, vacationDays: 25 });
+    expect(state.data.settings.vacationDays).toBe(25);
+  });
+
+  it('rejects a non-integer vacation allowance', async () => {
+    openSettings();
+    document.querySelector<HTMLInputElement>('input[type="number"]')!.value = '2.5';
+    click('Save');
+    await tick();
+    expect(db.saveSettings).not.toHaveBeenCalled();
+    expect(document.querySelector('.error')?.textContent).toContain('whole number');
   });
 });
 

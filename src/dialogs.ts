@@ -3,6 +3,7 @@ import {
   fmtClock,
   fmtDuration,
   NOTE_MAX,
+  parseDuration,
   parseHM,
   sortTypes,
   toDateStr,
@@ -156,7 +157,7 @@ export function openSettings(): void {
   }));
   const error = h('div', { class: 'error', role: 'alert' });
 
-  const parse = (el: HTMLInputElement) => parseHM(el.value);
+  const parse = (el: HTMLInputElement) => parseDuration(el.value);
 
   const save = async () => {
     const w = parse(weekly), b = parse(breakMin), t = parse(threshold);
