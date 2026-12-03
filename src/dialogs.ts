@@ -149,6 +149,7 @@ export function openSettings(): void {
   const weekly = textInput(fmtDuration(s.weeklyTargetMin));
   const breakMin = textInput(fmtDuration(s.breakMin));
   const threshold = textInput(fmtDuration(s.breakThresholdMin));
+  const vacation = h('input', { type: 'number', min: 0, max: 366, step: 1, value: s.vacationDays }) as HTMLInputElement;
   const days = WEEK_ORDER.map((d) => ({
     d,
     box: h('input', { type: 'checkbox', checked: s.workingDays.includes(d) }) as HTMLInputElement,
@@ -168,7 +169,12 @@ export function openSettings(): void {
       error.textContent = 'Select at least one working day.';
       return;
     }
-    const next: Settings = { weeklyTargetMin: w, workingDays: wd, breakMin: b, breakThresholdMin: t };
+    const v = Number(vacation.value);
+    if (vacation.value.trim() === '' || !Number.isInteger(v) || v < 0 || v > 366) {
+      error.textContent = 'Vacation days must be a whole number from 0 to 366.';
+      return;
+    }
+    const next: Settings = { weeklyTargetMin: w, workingDays: wd, breakMin: b, breakThresholdMin: t, vacationDays: v };
     const ok = await commit(async () => {
       await db.saveSettings(next);
       state.data.settings = next;
@@ -184,6 +190,7 @@ export function openSettings(): void {
     h('div', {}, ...days.map(({ d, box }) => h('label', { class: 'check' }, box, DAY_NAMES[d]))),
     h('label', {}, 'Minimum break (H:MM)'), breakMin,
     h('label', {}, 'Apply break when a day has at least (H:MM)'), threshold,
+    h('label', {}, 'Vacation days per year (0 = no counter)'), vacation,
     error,
     h(
       'div',

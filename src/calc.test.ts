@@ -13,6 +13,7 @@ import {
   summarize,
   validateEntry,
   weekRange,
+  vacationDaysUsed,
   yearRows,
   type Entry,
 } from './calc';
@@ -140,5 +141,19 @@ describe('carry-over and year view', () => {
   it('next year carries in the previous year end balance', () => {
     const { total } = yearRows(2026, entries, types, S, today);
     expect(yearRows(2027, entries, types, S, today).carryIn).toBe(total.balance);
+  });
+});
+
+describe('vacationDaysUsed', () => {
+  it('counts working days of the year with a Vacation entry', () => {
+    const entries = [
+      e('a', '2026-12-07', 'vacation'), // Mon
+      e('b', '2026-12-08', 'vacation'), // Tue
+      e('c', '2026-12-12', 'vacation'), // Sat: not a working day
+      e('d', '2026-12-09', 'sick'),
+      e('f', '2027-01-04', 'vacation'), // other year
+    ];
+    expect(vacationDaysUsed(2026, entries, S)).toBe(2);
+    expect(vacationDaysUsed(2027, entries, S)).toBe(1);
   });
 });
