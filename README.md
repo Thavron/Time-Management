@@ -1,1 +1,46 @@
-# Time-Management
+# Time Management
+
+A personal time-tracking web app. You enter the time you worked each day, and it shows your week and month balance against a weekly target. It runs entirely in the browser: no server, no accounts, and it works offline once loaded (PWA).
+
+## Features
+
+- **Calendar cards:** a Monday-first grid of day cards for a week or a whole month, with prev/next/today navigation. Today is outlined; non-working days are dimmed.
+- **Entries:** a date, a type, and a start and end time (`HH:MM`, 24-hour, same day, no overlaps). Typing `700` becomes `07:00`, `1525` becomes `15:25`. Press Enter in the dialog to save.
+- **Types:** Office, Home and Seminar (timed), and Sick, School, Holiday and Vacation (full day). Full-day types have no times, are the only entry on their day, and credit the daily target. You can add, rename, archive and delete types; a type that has entries can only be renamed or archived, and its full-day flag is locked.
+- **Targets:** weekly target (default 39:00) divided over the working days (default Mon–Fri) gives the daily target (7:48). Non-working days have a target of 0, so work on them is surplus.
+- **Automatic break:** if a day's work is at least 6:00, gaps between entries count toward a 30-minute break. Only the shortfall is deducted, so no gap means 30 minutes off, a 10-minute gap means 20 off. The 30 minutes and the 6:00 threshold are settings.
+- **Balance:** worked + credited − target, for the viewed week or month. For the current period the target counts only up to today.
+- **Backup:** export all data as a versioned JSON file, and import it again (replaces everything, after a confirmation, and rejects invalid files without changing anything).
+
+Everything is calculated in whole minutes from the stored entries, so changing a setting recalculates the whole history.
+
+## Data and privacy
+
+Data is stored only in this browser (IndexedDB). It is never sent anywhere. Clearing site data deletes it, and it does not sync between devices, so use **Backup → Export** regularly. Several tabs of the app stay in sync.
+
+## Development
+
+Requires Node.js 18 or newer.
+
+```bash
+npm install
+npm run dev      # dev server
+npm test         # unit tests (calculations, import validation, time input)
+npm run build    # type-check and build static files into dist/
+npm run preview  # serve the built app (needed to try the offline service worker)
+```
+
+The build script sets `--experimental-global-webcrypto` because Node 18 lacks a global `crypto`; it is not needed on Node 20+.
+
+The output in `dist/` is plain static files and can be hosted anywhere (for example GitHub Pages).
+
+### Code layout
+
+- `src/calc.ts`: pure logic (targets, break rule, summaries, validation, time formatting).
+- `src/db.ts`: IndexedDB storage, backup export/import, tab sync.
+- `src/main.ts`: UI (calendar, dialogs).
+- `src/*.test.ts`: tests.
+
+## Contributing rules
+
+See [CLAUDE.md](CLAUDE.md): never work on `main`, use `feature/` and `fix/` branches, and keep this README up to date.
