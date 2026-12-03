@@ -32,7 +32,11 @@ npm run preview  # serve the built app (needed to try the offline service worker
 
 The build script sets `--experimental-global-webcrypto` because Node 18 lacks a global `crypto`; it is not needed on Node 20+.
 
-The output in `dist/` is plain static files and can be hosted anywhere (for example GitHub Pages).
+The output in `dist/` is plain static files and can be hosted anywhere.
+
+### Deployment
+
+Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then publish `dist/` to GitHub Pages at https://thavron.github.io/Time-Management/. One-time setup: repo **Settings → Pages → Source: GitHub Actions**. The build uses relative paths (`base: './'`), so it works under the repo sub-path.
 
 ### Code layout
 
