@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
+import { DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, PAUSE_TYPE_ID, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -55,6 +55,14 @@ export async function loadAll(): Promise<Data> {
     const tx = db.transaction('types', 'readwrite');
     types.forEach((t) => tx.objectStore('types').put(t));
     await done(tx);
+  }
+  // Databases created before the Pause type existed get it added (archive it to hide it).
+  if (!types.some((t) => t.id === PAUSE_TYPE_ID)) {
+    const pause: EntryType = { id: PAUSE_TYPE_ID, name: 'Pause', fullDay: false, archived: false, order: Math.max(-1, ...types.map((t) => t.order ?? 0)) + 1 };
+    const tx = db.transaction('types', 'readwrite');
+    tx.objectStore('types').put(pause);
+    await done(tx);
+    types.push(pause);
   }
   const entries = await getAll<Entry>(db, 'entries');
   const stored = await getKey<Settings>(db, 'meta', 'settings');
