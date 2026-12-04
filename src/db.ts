@@ -1,4 +1,4 @@
-import { isHexColor, DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, PAUSE_TYPE_ID, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
+import { isHexColor, DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, fmtClock, PAUSE_TYPE_ID, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -100,6 +100,31 @@ export const saveSettings = (s: Settings) => write((tx) => tx.objectStore('meta'
 
 export function exportJson(d: Data): string {
   return JSON.stringify({ version: EXPORT_VERSION, ...d }, null, 2);
+}
+
+/** One CSV field: quoted if needed; a leading = + - @ is defused so spreadsheets do not run it as a formula. */
+const csvField = (v: string) => {
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+/** All entries as CSV (date, type, start, end, note), oldest first. Full-day and running entries leave times empty. */
+export function exportCsv(d: Data): string {
+  const names = new Map(d.types.map((t) => [t.id, t.name]));
+  const rows = [...d.entries]
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1))
+    .map((e) =>
+      [
+        e.date,
+        names.get(e.typeId) ?? e.typeId,
+        e.start === undefined ? '' : fmtClock(e.start),
+        e.end === undefined ? '' : fmtClock(e.end),
+        e.note ?? '',
+      ]
+        .map(csvField)
+        .join(','),
+    );
+  return ['date,type,start,end,note', ...rows].join('\r\n') + '\r\n';
 }
 
 const isMinutes = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;

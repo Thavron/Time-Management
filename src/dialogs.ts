@@ -322,12 +322,14 @@ export function openBackup(): void {
       : 'Storage is not protected: the browser may clear it when space runs low.';
   });
 
-  const exportFile = () => {
-    const blob = new Blob([db.exportJson(state.data)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `time-management-${toDateStr(new Date())}.json` });
+  const download = (text: string, mime: string, ext: string) => {
+    const blob = new Blob([text], { type: mime });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `time-management-${toDateStr(new Date())}.${ext}` });
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  const exportFile = () => download(db.exportJson(state.data), 'application/json', 'json');
+  const exportCsv = () => download(db.exportCsv(state.data), 'text/csv', 'csv');
 
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
@@ -353,6 +355,7 @@ export function openBackup(): void {
     h('p', { class: 'muted' }, 'Data is stored only in this browser. Export regularly.'),
     storage,
     h('button', { onclick: exportFile }, 'Export JSON'),
+    h('button', { onclick: exportCsv }, 'Export CSV (read-only, for spreadsheets)'),
     h('label', {}, 'Import JSON (replaces everything)'),
     file,
     error,
