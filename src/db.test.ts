@@ -16,6 +16,14 @@ describe('parseImport', () => {
     expect(d.entries).toHaveLength(1);
   });
 
+  it('keeps a valid type colour and drops an invalid one', () => {
+    const b = base();
+    b.types = [{ ...DEFAULT_TYPES[0], color: '#ff0000' }, { ...DEFAULT_TYPES[1], color: 'red' }, ...DEFAULT_TYPES.slice(2)] as never;
+    const d = parse(b);
+    expect(d.types.find((t) => t.id === 'office')?.color).toBe('#ff0000');
+    expect(d.types.find((t) => t.id === 'home')?.color).toBeUndefined();
+  });
+
   it('rejects non-JSON and wrong version', () => {
     expect(() => parseImport('nope')).toThrow(/JSON/);
     expect(() => parse({ ...base(), version: 2 })).toThrow(/version/);

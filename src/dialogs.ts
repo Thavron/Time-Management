@@ -7,11 +7,13 @@ import {
   parseHM,
   sortTypes,
   toDateStr,
+  typeColor,
   validateEntry,
   type Entry,
   type EntryType,
   type Settings,
 } from './calc';
+import { THEMES, getTheme, setTheme, type ThemeId } from './theme';
 import * as db from './db';
 import { closeDialog, h, maskTime, showDialog, toast } from './dom';
 import { state, typeMap } from './state';
@@ -162,6 +164,8 @@ export function openSettings(): void {
     d,
     box: h('input', { type: 'checkbox', checked: s.workingDays.includes(d) }) as HTMLInputElement,
   }));
+  const themeSelect = h('select', { 'aria-label': 'Theme' }, ...THEMES.map((t) => h('option', { value: t.id, selected: t.id === getTheme() }, t.name))) as HTMLSelectElement;
+  themeSelect.addEventListener('change', () => setTheme(themeSelect.value as ThemeId));
   const error = h('div', { class: 'error', role: 'alert' });
 
   const parse = (el: HTMLInputElement) => parseDuration(el.value);
@@ -192,6 +196,7 @@ export function openSettings(): void {
 
   showDialog(
     h('h2', {}, 'Settings'),
+    h('label', {}, 'Theme (this device only)'), themeSelect,
     h('label', {}, 'Weekly target (H:MM)'), weekly,
     h('p', { class: 'muted' }, `Daily target: ${fmtDuration(dailyTarget(s))}`),
     h('label', {}, 'Working days'),
@@ -229,6 +234,14 @@ export function openTypes(): void {
       }, error);
       if (!ok) name.value = t.name;
     });
+    const color = h('input', { type: 'color', value: typeColor(t), title: 'Colour', 'aria-label': `Colour of ${t.name}` }) as HTMLInputElement;
+    color.addEventListener('change', async () => {
+      const ok = await commit(async () => {
+        await db.saveType({ ...t, color: color.value });
+        t.color = color.value;
+      }, error);
+      if (!ok) color.value = typeColor(t);
+    });
     const locked = used(t.id);
     const full = h('input', {
       type: 'checkbox', checked: t.fullDay, disabled: locked,
@@ -263,11 +276,12 @@ export function openTypes(): void {
             if (ok) openTypes();
           },
         }, 'Delete');
-    return h('div', { class: 'type-row' }, name, h('label', { class: 'check' }, full, 'Full day'), arch, del);
+    return h('div', { class: 'type-row' }, color, name, h('label', { class: 'check' }, full, 'Full day'), arch, del);
   });
 
   const newName = h('input', { type: 'text', placeholder: 'New type name' }) as HTMLInputElement;
   const newFull = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const newColor = h('input', { type: 'color', value: '#2563eb', title: 'Colour', 'aria-label': 'Colour of new type' }) as HTMLInputElement;
   const add = async () => {
     const v = newName.value.trim();
     if (!v) {
@@ -278,7 +292,7 @@ export function openTypes(): void {
       error.textContent = 'A type with this name already exists.';
       return;
     }
-    const t: EntryType = { id: uid(), name: v, fullDay: newFull.checked, archived: false, order: Math.max(-1, ...state.data.types.map((x) => x.order ?? 0)) + 1 };
+    const t: EntryType = { id: uid(), name: v, fullDay: newFull.checked, archived: false, color: newColor.value, order: Math.max(-1, ...state.data.types.map((x) => x.order ?? 0)) + 1 };
     const ok = await commit(async () => {
       await db.saveType(t);
       state.data.types.push(t);
@@ -290,7 +304,7 @@ export function openTypes(): void {
     h('h2', {}, 'Types'),
     h('p', { class: 'muted' }, 'Types with entries can be renamed or archived, not deleted.'),
     ...rows,
-    h('div', { class: 'type-row' }, newName, h('label', { class: 'check' }, newFull, 'Full day'), h('button', { class: 'small primary', onclick: add }, 'Add')),
+    h('div', { class: 'type-row' }, newColor, newName, h('label', { class: 'check' }, newFull, 'Full day'), h('button', { class: 'small primary', onclick: add }, 'Add')),
     error,
     h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Close')),
   );

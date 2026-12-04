@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, PAUSE_TYPE_ID, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
+import { isHexColor, DEFAULT_SETTINGS, DEFAULT_TYPES, NOTE_MAX, PAUSE_TYPE_ID, sortTypes, validateEntry, type Entry, type EntryType, type Settings } from './calc';
 
 const DB_NAME = 'time-management';
 const EXPORT_VERSION = 1;
@@ -122,7 +122,7 @@ export function parseImport(text: string): Data {
     if (typeof t?.id !== 'string' || typeof t.name !== 'string' || typeof t.fullDay !== 'boolean' || types.has(t.id)) {
       throw new Error('Backup contains an invalid type.');
     }
-    types.set(t.id, { id: t.id, name: t.name, fullDay: t.fullDay, archived: t.archived === true, order: t.order });
+    types.set(t.id, { id: t.id, name: t.name, fullDay: t.fullDay, archived: t.archived === true, order: t.order, ...(isHexColor(t.color) ? { color: t.color } : {}) });
   }
 
   const settings: Settings = { ...DEFAULT_SETTINGS, ...o.settings };

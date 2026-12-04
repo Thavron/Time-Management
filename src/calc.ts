@@ -8,6 +8,24 @@ export interface EntryType {
   archived: boolean;
   /** Display order (lower first). */
   order?: number;
+  /** Display colour as #rrggbb; absent = derived from the id. */
+  color?: string;
+}
+
+export const isHexColor = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
+
+/** The colour of a type as #rrggbb: its own, or a stable one derived from the id. */
+export function typeColor(t: { id: string; color?: string }): string {
+  if (isHexColor(t.color)) return t.color;
+  let hue = 0;
+  for (const c of t.id) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const [s, l] = [0.65, 0.5];
+  const f = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 export interface Entry {
@@ -176,6 +194,24 @@ export function dailyTarget(s: Settings): number {
 
 export function targetFor(date: string, s: Settings): number {
   return isWorkingDay(date, s) ? dailyTarget(s) : 0;
+}
+
+export const RIBBON_FROM = 6 * 60;
+export const RIBBON_TO = 22 * 60;
+
+/** Position of a time span on the 06:00–22:00 day ribbon, in percent; null when fully outside. Always at least 1.5% wide. */
+export function ribbonPos(start: number, end: number): { left: number; width: number } | null {
+  const a = Math.max(start, RIBBON_FROM);
+  const b = Math.min(end, RIBBON_TO);
+  if (b <= a && !(start === end && start >= RIBBON_FROM && start < RIBBON_TO)) return null;
+  const span = RIBBON_TO - RIBBON_FROM;
+  return { left: ((a - RIBBON_FROM) / span) * 100, width: Math.max(((b - a) / span) * 100, 1.5) };
+}
+
+/** Progress toward a target as 0..100 (capped). No target: 100 once anything was done, else 0. */
+export function progressPct(done: number, target: number): number {
+  if (target <= 0) return done > 0 ? 100 : 0;
+  return Math.min(100, Math.max(0, Math.round((done / target) * 100)));
 }
 
 // ---------- per-day computation ----------
