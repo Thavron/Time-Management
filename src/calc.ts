@@ -46,10 +46,14 @@ export const DEFAULT_SETTINGS: Settings = {
 /** The default "Vacation" type. The counter counts entries of this type. */
 export const VACATION_TYPE_ID = 'vacation';
 
+/** Timed type that is not work: its time is a break. Between work entries it counts toward the automatic break. */
+export const PAUSE_TYPE_ID = 'pause';
+
 export const DEFAULT_TYPES: EntryType[] = ([
   { id: 'office', name: 'Office', fullDay: false, archived: false },
   { id: 'home', name: 'Home', fullDay: false, archived: false },
   { id: 'seminar', name: 'Seminar', fullDay: false, archived: false },
+  { id: 'pause', name: 'Pause', fullDay: false, archived: false },
   { id: 'sick', name: 'Sick', fullDay: true, archived: false },
   { id: 'school', name: 'School', fullDay: true, archived: false },
   { id: 'holiday', name: 'Holiday', fullDay: true, archived: false },
@@ -197,7 +201,7 @@ export function computeDay(
 ): DayResult {
   const day = entries.filter((e) => e.date === date);
   const timed = day
-    .filter((e) => e.start !== undefined && e.end !== undefined && !types.get(e.typeId)?.fullDay)
+    .filter((e) => e.start !== undefined && e.end !== undefined && !types.get(e.typeId)?.fullDay && e.typeId !== PAUSE_TYPE_ID)
     .sort((a, b) => a.start! - b.start!);
 
   let gross = 0;

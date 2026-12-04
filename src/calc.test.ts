@@ -99,6 +99,17 @@ describe('calc', () => {
     expect(validateEntry(e('1', '2026-12-07', 'office', '09:00', '12:00'), ex, types)).toBeNull(); // editing self
   });
 
+  it('pause entry is not work; between work entries it counts as the break', () => {
+    const ex = [
+      e('1', '2026-12-07', 'office', '08:00', '12:00'),
+      e('2', '2026-12-07', 'pause', '12:00', '12:30'),
+      e('3', '2026-12-07', 'office', '12:30', '17:00'),
+    ];
+    const r = computeDay('2026-12-07', ex, types, S);
+    expect(r.worked).toBe(8.5 * 60);
+    expect(r.breakDeducted).toBe(0);
+  });
+
   it('running entry: no end, ignored in totals, blocks later overlaps', () => {
     const run = e('1', '2026-12-07', 'office', '09:00');
     expect(validateEntry(run, [], types)).toBeNull();
