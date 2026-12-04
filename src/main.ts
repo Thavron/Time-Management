@@ -11,6 +11,9 @@ import {
   fromDateStr,
   isWorkingDay,
   monthRange,
+  typeColor,
+  progressPct,
+  ribbonPos,
   summarize,
   toDateStr,
   weekRange,
@@ -26,6 +29,7 @@ import * as db from './db';
 import { dialog, h, toast } from './dom';
 import { openBackup, openEntry, openSettings, openTypes } from './dialogs';
 import { state, typeMap } from './state';
+import { getTheme, setTheme } from './theme';
 
 // Update quietly, but never reload while a dialog is open (it would lose typed input).
 const applyUpdate = registerSW({
@@ -36,6 +40,7 @@ const applyUpdate = registerSW({
   },
 });
 
+setTheme(getTheme(), false);
 const app = document.getElementById('app')!;
 state.render = render;
 
@@ -82,10 +87,10 @@ function render(): void {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'primary', onclick: toggleTimer }, runningEntry(entries, types) ? 'Stop' : 'Start'),
-        h('button', { onclick: openSettings }, 'Settings'),
-        h('button', { onclick: openTypes }, 'Types'),
-        h('button', { onclick: openBackup }, 'Backup'),
+        h('button', { class: `primary timer${runningEntry(entries, types) ? ' on' : ''}`, onclick: toggleTimer }, runningEntry(entries, types) ? 'Stop' : 'Start'),
+        h('button', { class: 'ghost', onclick: openSettings }, 'Settings'),
+        h('button', { class: 'ghost', onclick: openTypes }, 'Types'),
+        h('button', { class: 'ghost', onclick: openBackup }, 'Backup'),
       ),
     ),
     h(
@@ -109,15 +114,25 @@ function render(): void {
       ),
     ),
     h(
-      'div',
-      { class: 'cards' },
-      card('Worked', fmtDuration(sum.worked)),
-      card('Credited', fmtDuration(sum.credited)),
-      card('Target', fmtDuration(sum.target)),
-      card('Balance', fmtBalance(sum.balance), signClass(sum.balance)),
-      card('Carry-over', fmtBalance(carry), signClass(carry)),
-      card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
-      vacationCard(),
+      'section',
+      { class: 'summary' },
+      h(
+        'div',
+        { class: 'hero' },
+        h('div', {}, h('b', { class: signClass(sum.balance) }, fmtBalance(sum.balance)), h('small', {}, sum.balance > 0 ? 'ahead of target' : sum.balance < 0 ? 'behind target' : 'on target')),
+        h('div', { class: 'of' }, h('b', {}, fmtDuration(sum.worked + sum.credited)), ` of ${fmtDuration(sum.target)}`),
+      ),
+      progressBar(sum.worked + sum.credited, sum.target),
+      h(
+        'div',
+        { class: 'cards' },
+        card('Worked', fmtDuration(sum.worked)),
+        card('Credited', fmtDuration(sum.credited)),
+        card('Target', fmtDuration(sum.target)),
+        card('Carry-over', fmtBalance(carry), signClass(carry)),
+        card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
+        vacationCard(),
+      ),
     ),
     state.scope === 'day' ? dayView(today, types) : year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
   );
@@ -172,6 +187,7 @@ function dayView(today: string, types: Map<string, EntryType>): HTMLElement {
         h('small', {}, date.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2)),
         h('b', {}, String(date.getDate())),
         h('small', {}, fmtDuration(r.worked + r.credited)),
+        progressBar(r.worked + r.credited, r.target),
       );
     }),
   );
@@ -204,6 +220,17 @@ function vacationCard(): HTMLElement | null {
   const used = vacationDaysUsed(year, state.data.entries, state.data.settings);
   const left = vacationDays - used;
   return card(`Vacation ${year}`, `${used} / ${vacationDays} d`, left < 0 ? 'neg' : '', `${Math.abs(left)} d ${left < 0 ? 'over' : 'left'}`);
+}
+
+/** Thin bar: worked + credited toward a target. An empty placeholder keeps day cards aligned when there is nothing to show. */
+function progressBar(done: number, target: number): HTMLElement {
+  if (target <= 0 && done <= 0) return h('div', { class: 'progress none', 'aria-hidden': 'true' });
+  const pct = progressPct(done, target);
+  return h(
+    'div',
+    { class: `progress${target > 0 && done >= target ? ' full' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Progress toward target' },
+    h('i', { style: `width:${pct}%` }),
+  );
 }
 
 const signClass = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
@@ -290,6 +317,7 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
       h('span', { class: 'name' }, h('span', { class: 'num' }, String(d.getDate())), h('span', { class: 'dow' }, h('span', { class: 'wd' }, `${wd} `), mo)),
       h('button', { class: 'small', onclick: () => openEntry({ id: '', date, typeId: '' }), 'aria-label': `Add entry on ${date}`, title: 'Add entry' }, '+'),
     ),
+    ribbon(date, dayEntries, today, types),
     h(
       'div',
       { class: 'entries' },
@@ -299,7 +327,7 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
         const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)}–${running ? '…' : fmtClock(e.end!)}`;
         return h(
           'button',
-          { class: running ? 'entry running' : 'entry', onclick: () => openEntry(e), title: e.note ? `Edit entry: ${e.note}` : 'Edit entry' },
+          { class: running ? 'entry running' : 'entry', style: `--c:${t ? typeColor(t) : '#888888'}`, onclick: () => openEntry(e), title: e.note ? `Edit entry: ${e.note}` : 'Edit entry' },
           h('span', { class: 'when' }, when, running ? ' running' : ''),
           h('span', { class: 'type' }, t?.name ?? '?'),
           e.note ? h('span', { class: 'note' }, e.note) : null,
@@ -313,7 +341,23 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
       ` / ${fmtDuration(r.target)}`,
       r.breakDeducted > 0 ? h('div', { class: 'brk' }, `break −${fmtDuration(r.breakDeducted)}`) : null,
     ),
+    progressBar(total, r.target),
   );
+}
+
+/** The day on a 06:00–22:00 line: each entry is a segment in its type's colour, a running one reaches to now. */
+function ribbon(date: string, dayEntries: Entry[], today: string, types: Map<string, EntryType>): HTMLElement {
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const segs = dayEntries.map((e) => {
+    const t = types.get(e.typeId);
+    const color = t ? typeColor(t) : '#888888';
+    if (t?.fullDay) return h('i', { class: 'seg full', style: `--c:${color}` });
+    const running = e.end === undefined;
+    const pos = ribbonPos(e.start!, running ? (date === today ? Math.max(nowMin, e.start!) : e.start!) : e.end!);
+    return pos ? h('i', { class: running ? 'seg running' : 'seg', style: `--c:${color};left:${pos.left}%;width:${pos.width}%` }) : null;
+  });
+  return h('div', { class: 'ribbon', 'aria-hidden': 'true' }, ...segs);
 }
 
 // ---------- boot ----------

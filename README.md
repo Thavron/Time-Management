@@ -4,18 +4,20 @@ A personal time-tracking web app. You enter the time you worked each day, and it
 
 ## Features
 
+- **Progress bars:** a summary panel above the calendar shows the balance of the viewed period large, with a bar for worked + credited against the target and a plain-words note (ahead of, behind or on target). Every day card and every day in the phone's week strip has its own thin bar: blue while under the target, green once reached, full when there is no target but time was worked. Each day card also has a **day ribbon**: a 06:00–22:00 line with every entry as a segment in its type's colour (a running entry is striped and reaches to now; a full-day entry fills the line; time outside 06:00–22:00 is clipped). Entries in the list carry a dot in their type's colour.
 - **Calendar cards:** a Monday-first grid of day cards for a week or a whole month, with prev/next/today navigation. Today is outlined; non-working days are dimmed.
 - **Mobile:** on screens up to 760 px wide the day cards form a single column, the bar with Week/Month/Year and prev/next sticks to the top, and inputs and buttons are larger for touch. On touch screens the start and end of an entry use the device's time picker instead of typing. A **Day** view (the default on phones) shows one day at a time: a strip of the week to jump between days (with each day's total), the day's entries, a large **Add entry** button and the week summary. Swipe left or right to go to the next or previous day. The Day button is hidden on wide screens.
 - **Entries:** a date, a type, and a start and end time (`HH:MM`, 24-hour, same day, no overlaps). Typing `700` becomes `07:00`, `1525` becomes `15:25`. Press Enter in the dialog to save. A new entry starts on the type list: type the first letter of a type (e.g. `v` for Vacation) and press Enter to save it at once; press the letter again to cycle through types that share it, e.g. `h` for Home and Holiday. Leave **End** empty to start an entry that is still running: it is highlighted on its card (`09:00–… running`) and not counted yet. Edit it later to set the end time. A running entry blocks overlapping entries after its start. Each entry can have an optional note (up to 200 characters), shown on its card. Deleting an entry asks nothing but shows an **Undo** button for 8 seconds.
 - **Start/Stop:** the **Start** button in the header creates a running entry for today starting now, using the last type you saved (or the first timed type). While an entry is running the button reads **Stop** and sets its end to now. If the running entry is from an earlier day, or the new entry would overlap another, a message explains and nothing changes; edit the entry instead.
 - **Pause:** a timed type for breaks. It is not work, and the time between work entries counts toward the automatic break, so a 30-minute Pause between two entries means no deduction. Databases from older versions get the Pause type added automatically; archive it to hide it.
-- **Types:** Office, Home, Seminar and Pause (timed), and Sick, School, Holiday and Vacation (full day). Full-day types have no times, are the only entry on their day, and credit the daily target. You can add, rename, archive and delete types; a type that has entries can only be renamed or archived, and its full-day flag is locked.
+- **Types:** Office, Home, Seminar and Pause (timed), and Sick, School, Holiday and Vacation (full day). Full-day types have no times, are the only entry on their day, and credit the daily target. You can add, rename, recolour, archive and delete types; each type has a colour picker (types without a chosen colour, e.g. from older backups, get a stable automatic one, and the colour is part of the backup); a type that has entries can only be renamed or archived, and its full-day flag is locked.
 - **Targets:** durations in Settings are typed as `H:MM` and may exceed 23 hours (e.g. `39:00`). Weekly target (default 39:00) divided over the working days (default Mon–Fri) gives the daily target (7:48). Non-working days have a target of 0, so work on them is surplus.
 - **Automatic break:** if a day's work is at least 6:00, gaps between entries count toward a 30-minute break. Only the shortfall is deducted, so no gap means 30 minutes off, a 10-minute gap means 20 off. The 30 minutes and the 6:00 threshold are settings.
 - **Year view:** a table of the 12 months of a year (worked, credited, target, balance) with a running balance, and the year totals in the cards. Click a month to open it.
 - **Carry-over:** the cards show the balance carried in from before the viewed week, month or year, and the total balance (carry-over + balance). Counting starts at the first day of the month of your earliest entry, so time before you started tracking is not a deficit, and months before that are empty in the year view.
 - **Vacation counter:** set the vacation days per year in Settings (0 turns it off). A card shows the Vacation entries used this year, the allowance, and the days left (or over). Only working days count, so Vacation on a weekend does not use up the allowance. It counts the type with id `vacation` (the default Vacation type), so a type you delete or recreate under another name is not counted. The year shown is the year of the viewed period.
 - **Balance:** worked + credited − target, for the viewed week or month. For the current period the target counts only up to today.
+- **Themes:** three colour themes, chosen in Settings and applied at once: **Studio** (default, follows the system light/dark setting), **Forest** (light, green) and **Midnight** (dark, amber). The choice is stored on this device only (localStorage), not in the backup.
 - **Backup:** export all data as a versioned JSON file, and import it again (replaces everything, after a confirmation, and rejects invalid files without changing anything). The Backup dialog also shows whether the browser has marked the storage as protected from automatic clearing (the app asks for this on start).
 
 Everything is calculated in whole minutes from the stored entries, so changing a setting recalculates the whole history.
@@ -46,12 +48,13 @@ Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then pub
 
 ### Code layout
 
-- `src/calc.ts`: pure logic (targets, break rule, summaries, validation, time formatting).
+- `src/calc.ts`: pure logic (targets, progress, break rule, summaries, validation, time formatting).
 - `src/db.ts`: IndexedDB storage, backup export/import, tab sync.
 - `src/main.ts`: calendar view and boot.
 - `src/dialogs.ts`: entry, settings, types and backup dialogs.
 - `src/dom.ts`: DOM helper `h`, dialog plumbing, toast.
 - `src/state.ts`: shared UI state.
+- `src/theme.ts`: theme list, load and apply.
 - `src/*.test.ts`: tests.
 
 ## Contributing rules

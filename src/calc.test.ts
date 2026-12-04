@@ -10,6 +10,9 @@ import {
   formatTimeTyping,
   monthRange,
   parseDuration,
+  progressPct,
+  ribbonPos,
+  typeColor,
   parseHM,
   runningEntry,
   summarize,
@@ -197,5 +200,34 @@ describe('runningEntry', () => {
     const run = e('r', '2026-03-02', 'office', '09:00');
     expect(runningEntry([e('a', '2026-03-02', 'office', '07:00', '08:00'), e('v', '2026-03-03', 'vacation'), run], types)).toBe(run);
     expect(runningEntry([e('v', '2026-03-03', 'vacation')], types)).toBeUndefined();
+  });
+});
+
+describe('progressPct', () => {
+  it('rounds, caps at 100 and handles no target', () => {
+    expect(progressPct(234, 468)).toBe(50);
+    expect(progressPct(500, 468)).toBe(100);
+    expect(progressPct(0, 468)).toBe(0);
+    expect(progressPct(30, 0)).toBe(100);
+    expect(progressPct(0, 0)).toBe(0);
+  });
+});
+
+describe('typeColor', () => {
+  it('uses the own colour, else a stable valid #rrggbb', () => {
+    expect(typeColor({ id: 'x', color: '#123abc' })).toBe('#123abc');
+    expect(typeColor({ id: 'office' })).toMatch(/^#[0-9a-f]{6}$/);
+    expect(typeColor({ id: 'office' })).toBe(typeColor({ id: 'office' }));
+    expect(typeColor({ id: 'x', color: 'bad' })).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});
+
+describe('ribbonPos', () => {
+  it('maps to percent of 06:00-22:00 and clamps', () => {
+    expect(ribbonPos(600, 840)).toEqual({ left: 25, width: 25 }); // 10:00-14:00
+    expect(ribbonPos(0, 480)).toEqual({ left: 0, width: 12.5 }); // clamped to 06:00
+    expect(ribbonPos(0, 300)).toBeNull();
+    expect(ribbonPos(1400, 1430)).toBeNull();
+    expect(ribbonPos(600, 600)?.width).toBe(1.5); // running, just started
   });
 });
