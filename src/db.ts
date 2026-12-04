@@ -140,9 +140,11 @@ export function parseImport(text: string): Data {
       if (e.note) entry.note = e.note;
     }
     if (!type.fullDay) {
-      if (!isMinutes(e.start) || !isMinutes(e.end) || e.end > 24 * 60) throw new Error('Backup contains an entry with bad times.');
+      if (!isMinutes(e.start) || (e.end !== undefined && (!isMinutes(e.end) || e.end > 24 * 60))) {
+        throw new Error('Backup contains an entry with bad times.');
+      }
       entry.start = e.start;
-      entry.end = e.end;
+      if (e.end !== undefined) entry.end = e.end;
     }
     const problem = validateEntry(entry, accepted, types);
     if (problem) throw new Error(`Backup entry on ${e.date}: ${problem}`);

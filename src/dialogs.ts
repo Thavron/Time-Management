@@ -61,7 +61,7 @@ export function openEntry(initial: Entry): void {
     maskTime(start);
     maskTime(end);
   }
-  const timesBox = h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End'), end));
+  const timesBox = h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Start'), start), h('div', {}, h('label', {}, 'End (empty = running)'), end));
   const error = h('div', { class: 'error', role: 'alert' });
 
   const syncTimes = () => {
@@ -75,13 +75,13 @@ export function openEntry(initial: Entry): void {
     const candidate: Entry = { id: isNew ? uid() : initial.id, date: date.value, typeId: typeSel.value };
     if (type && !type.fullDay) {
       const s = parseHM(start.value);
-      const e = parseHM(end.value);
+      const e = end.value.trim() === '' ? undefined : parseHM(end.value); // empty end = still running
       if (s === null || e === null) {
         error.textContent = 'Enter times as HH:MM (24-hour).';
         return;
       }
       candidate.start = s;
-      candidate.end = e;
+      if (e !== undefined) candidate.end = e;
     }
     if (note.value.trim()) candidate.note = note.value.trim();
     const msg = validateEntry(candidate, state.data.entries, types);

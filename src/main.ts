@@ -264,11 +264,12 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
       { class: 'entries' },
       ...dayEntries.map((e) => {
         const t = types.get(e.typeId);
-        const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)}–${fmtClock(e.end!)}`;
+        const running = !t?.fullDay && e.end === undefined;
+        const when = t?.fullDay ? 'Full day' : `${fmtClock(e.start!)}–${running ? '…' : fmtClock(e.end!)}`;
         return h(
           'button',
-          { class: 'entry', onclick: () => openEntry(e), title: e.note ? `Edit entry: ${e.note}` : 'Edit entry' },
-          h('span', { class: 'when' }, when),
+          { class: running ? 'entry running' : 'entry', onclick: () => openEntry(e), title: e.note ? `Edit entry: ${e.note}` : 'Edit entry' },
+          h('span', { class: 'when' }, when, running ? ' running' : ''),
           h('span', { class: 'type' }, t?.name ?? '?'),
           e.note ? h('span', { class: 'note' }, e.note) : null,
         );
