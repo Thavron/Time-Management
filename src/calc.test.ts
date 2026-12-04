@@ -11,6 +11,7 @@ import {
   monthRange,
   parseDuration,
   parseHM,
+  runningEntry,
   summarize,
   validateEntry,
   weekRange,
@@ -188,5 +189,13 @@ describe('parseDuration', () => {
   });
   it('rejects bad input', () => {
     for (const bad of ['', '39', '1:5', '1:60', 'a:bc', '1000:00']) expect(parseDuration(bad)).toBeNull();
+  });
+});
+
+describe('runningEntry', () => {
+  it('finds a timed entry without end, ignores finished and full-day ones', () => {
+    const run = e('r', '2026-03-02', 'office', '09:00');
+    expect(runningEntry([e('a', '2026-03-02', 'office', '07:00', '08:00'), e('v', '2026-03-03', 'vacation'), run], types)).toBe(run);
+    expect(runningEntry([e('v', '2026-03-03', 'vacation')], types)).toBeUndefined();
   });
 });
