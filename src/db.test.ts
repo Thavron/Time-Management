@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, DEFAULT_TYPES } from './calc';
-import { exportJson, parseImport } from './db';
+import { exportCsv, exportJson, parseImport } from './db';
 
 const base = () => ({
   version: 1,
@@ -58,5 +58,26 @@ describe('parseImport', () => {
     expect(() => parse(b)).toThrow(/note/);
     b.entries = [{ ...b.entries[0], note: 'x'.repeat(201) } as never];
     expect(() => parse(b)).toThrow(/note/);
+  });
+});
+
+describe('exportCsv', () => {
+  it('writes sorted rows, type names, empty times and escaped notes', () => {
+    const csv = exportCsv({
+      types: DEFAULT_TYPES,
+      settings: DEFAULT_SETTINGS,
+      entries: [
+        { id: 'b', date: '2026-12-08', typeId: 'vacation' },
+        { id: 'a', date: '2026-12-07', typeId: 'office', start: 480, end: 990, note: 'say "hi", ok' },
+        { id: 'c', date: '2026-12-07', typeId: 'home', start: 1000, note: '=1+1' },
+      ],
+    });
+    expect(csv.split('\r\n')).toEqual([
+      'date,type,start,end,note',
+      '2026-12-07,Office,08:00,16:30,"say ""hi"", ok"',
+      "2026-12-07,Home,16:40,,'=1+1",
+      '2026-12-08,Vacation,,,',
+      '',
+    ]);
   });
 });
