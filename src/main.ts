@@ -15,12 +15,15 @@ import {
   toDateStr,
   weekRange,
   yearRows,
+  runningEntry,
+  validateEntry,
   datesBetween,
+  type Entry,
   type EntryType,
   type MonthRow,
 } from './calc';
 import * as db from './db';
-import { dialog, h } from './dom';
+import { dialog, h, toast } from './dom';
 import { openBackup, openEntry, openSettings, openTypes } from './dialogs';
 import { state, typeMap } from './state';
 
@@ -79,6 +82,7 @@ function render(): void {
       h(
         'div',
         { class: 'row' },
+        h('button', { class: 'primary', onclick: toggleTimer }, runningEntry(entries, types) ? 'Stop' : 'Start'),
         h('button', { onclick: openSettings }, 'Settings'),
         h('button', { onclick: openTypes }, 'Types'),
         h('button', { onclick: openBackup }, 'Backup'),
@@ -117,6 +121,33 @@ function render(): void {
     ),
     state.scope === 'day' ? dayView(today, types) : year ? yearTable(year.rows) : calendarGrid(range.from, range.to, today, types),
   );
+}
+
+/** Start a timed entry now, or set the end of the running one to now. */
+async function toggleTimer(): Promise<void> {
+  const types = typeMap();
+  const now = new Date();
+  const date = toDateStr(now);
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const running = runningEntry(state.data.entries, types);
+  let entry: Entry;
+  if (running) {
+    if (running.date !== date) return toast(`Running entry from ${running.date}: edit it to set the end.`);
+    entry = { ...running, end: minute };
+  } else {
+    const timed = state.data.types.filter((t) => !t.archived && !t.fullDay);
+    const type = timed.find((t) => t.id === state.lastTypeId) ?? timed[0];
+    entry = { id: crypto.randomUUID(), date, typeId: type?.id ?? '', start: minute };
+  }
+  const err = validateEntry(entry, state.data.entries, types);
+  if (err) return toast(err);
+  try {
+    await db.saveEntry(entry);
+    state.data = await db.loadAll();
+  } catch (e) {
+    return toast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  render();
 }
 
 /** Phone view: one day at a time, a strip to jump within the week, swipe left/right for next/previous day. */

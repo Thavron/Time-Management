@@ -355,6 +355,11 @@ export function vacationDaysUsed(year: number, entries: Entry[], s: Settings): n
 
 // ---------- validation ----------
 
+/** The timed entry that has a start but no end yet, if any. */
+export function runningEntry(entries: Entry[], types: Map<string, EntryType>): Entry | undefined {
+  return entries.find((e) => e.end === undefined && !types.get(e.typeId)?.fullDay);
+}
+
 /** Returns an error message, or null if the entry may be saved. */
 export function validateEntry(
   candidate: Entry,
