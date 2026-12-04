@@ -99,6 +99,16 @@ describe('calc', () => {
     expect(validateEntry(e('1', '2026-12-07', 'office', '09:00', '12:00'), ex, types)).toBeNull(); // editing self
   });
 
+  it('running entry: no end, ignored in totals, blocks later overlaps', () => {
+    const run = e('1', '2026-12-07', 'office', '09:00');
+    expect(validateEntry(run, [], types)).toBeNull();
+    expect(computeDay('2026-12-07', [run], types, S).worked).toBe(0);
+    expect(validateEntry(e('2', '2026-12-07', 'home', '10:00', '11:00'), [run], types)).toMatch(/running/);
+    expect(validateEntry(e('2', '2026-12-07', 'home', '07:00', '09:00'), [run], types)).toBeNull();
+    expect(validateEntry(e('2', '2026-12-07', 'home', '10:00'), [run], types)).toMatch(/Overlaps/);
+    expect(validateEntry(e('1', '2026-12-07', 'office', '09:00', '17:00'), [run], types)).toBeNull(); // closing it
+  });
+
   it('part-time target adds up exactly (37:30 over 4 days)', () => {
     const part = { ...S, weeklyTargetMin: 37 * 60 + 30, workingDays: [1, 2, 3, 4] };
     const r = summarize('2026-12-07', '2026-12-13', [], types, part, '2026-12-20');

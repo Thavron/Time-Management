@@ -35,6 +35,7 @@ button[aria-pressed="true"] { background: var(--accent); color: #fff; border-col
 .day-head .wd { display: none; }
 .entries { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .entry { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 4px 6px; font-size: .85rem; font-variant-numeric: tabular-nums; border-left: 3px solid var(--accent); }
+.entry.running { background: color-mix(in srgb, var(--accent) 18%, var(--card)); border-left-width: 6px; font-weight: 600; }
 .entry .type { color: var(--muted); font-size: .75rem; }
 .totals { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .totals b { color: var(--text); }

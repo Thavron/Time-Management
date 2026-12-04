@@ -17,6 +17,7 @@ export interface Entry {
   typeId: string;
   /** Minutes since midnight; absent for full-day types. */
   start?: number;
+  /** Absent on a timed entry that is still running (start set, end not yet). */
   end?: number;
   /** Optional free text, at most NOTE_MAX characters. */
   note?: string;
@@ -367,13 +368,14 @@ export function validateEntry(
     return null;
   }
 
-  if (candidate.start === undefined || candidate.end === undefined) return 'Enter start and end time.';
-  if (candidate.end <= candidate.start) return 'End must be after start (no overnight entries).';
+  if (candidate.start === undefined) return 'Enter a start time.';
+  if (candidate.end !== undefined && candidate.end <= candidate.start) return 'End must be after start (no overnight entries).';
+  const cEnd = candidate.end ?? Infinity; // a running entry has no end yet
 
   for (const o of others) {
     if (types.get(o.typeId)?.fullDay) return 'This day already has a full-day entry.';
-    if (o.start! < candidate.end && candidate.start < o.end!) {
-      return `Overlaps an existing entry (${fmtClock(o.start!)}–${fmtClock(o.end!)}).`;
+    if (o.start! < cEnd && candidate.start < (o.end ?? Infinity)) {
+      return `Overlaps an existing entry (${fmtClock(o.start!)}–${o.end === undefined ? 'running' : fmtClock(o.end)}).`;
     }
   }
   return null;
