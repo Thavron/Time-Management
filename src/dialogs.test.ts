@@ -135,6 +135,15 @@ describe('settings dialog', () => {
     expect(state.data.settings.vacationDays).toBe(25);
   });
 
+  it('saves the public-holiday switch', async () => {
+    openSettings();
+    const label = [...document.querySelectorAll('label.check')].find((l) => l.textContent?.includes('Public holidays'))!;
+    label.querySelector<HTMLInputElement>('input')!.click();
+    click('Save');
+    await tick();
+    expect(db.saveSettings).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, publicHolidays: !DEFAULT_SETTINGS.publicHolidays });
+  });
+
   it('rejects a non-integer vacation allowance', async () => {
     openSettings();
     document.querySelector<HTMLInputElement>('input[type="number"]')!.value = '2.5';

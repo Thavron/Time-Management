@@ -9,7 +9,8 @@ import {
   fmtClock,
   fmtDuration,
   fromDateStr,
-  isWorkingDay,
+  isTargetDay,
+  publicHoliday,
   monthRange,
   typeColor,
   progressPct,
@@ -307,14 +308,16 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
   const d = fromDateStr(date);
   const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
   const mo = d.toLocaleDateString('en-GB', { month: 'short' });
+  const holiday = publicHoliday(date, state.data.settings);
 
   return h(
     'section',
-    { class: `day${date === today ? ' today' : ''}${isWorkingDay(date, state.data.settings) ? '' : ' off'}` },
+    { class: `day${date === today ? ' today' : ''}${isTargetDay(date, state.data.settings) ? '' : ' off'}` },
     h(
       'div',
       { class: 'day-head' },
       h('span', { class: 'name' }, h('span', { class: 'num' }, String(d.getDate())), h('span', { class: 'dow' }, h('span', { class: 'wd' }, `${wd} `), mo)),
+      holiday ? h('span', { class: 'holiday', title: holiday }, holiday) : null,
       h('button', { class: 'small', onclick: () => openEntry({ id: '', date, typeId: '' }), 'aria-label': `Add entry on ${date}`, title: 'Add entry' }, '+'),
     ),
     ribbon(date, dayEntries, today, types),

@@ -16,6 +16,7 @@ import {
   parseHM,
   runningEntry,
   summarize,
+  targetFor,
   validateEntry,
   weekRange,
   vacationDaysUsed,
@@ -229,5 +230,37 @@ describe('ribbonPos', () => {
     expect(ribbonPos(0, 300)).toBeNull();
     expect(ribbonPos(1400, 1430)).toBeNull();
     expect(ribbonPos(600, 600)?.width).toBe(1.5); // running, just started
+  });
+});
+
+describe('public holidays (NRW)', () => {
+  const off = { ...S, publicHolidays: false };
+
+  it('Christmas Day 2026 (Friday) has no target; the day before does', () => {
+    expect(targetFor('2026-12-25', S)).toBe(0);
+    expect(targetFor('2026-12-24', S)).toBeGreaterThan(0);
+  });
+
+  it('target is back when the setting is off', () => {
+    expect(targetFor('2026-12-25', off)).toBe(dailyTarget(S));
+  });
+
+  it('work on a holiday is pure surplus', () => {
+    const r = computeDay('2026-12-25', [e('1', '2026-12-25', 'office', '09:00', '11:00')], types, S);
+    expect(r.target).toBe(0);
+    // Mon 21 - Sun 27 Dec: 4 target days (Fri 25 is a holiday), 2:00 worked on the holiday.
+    const sum = summarize('2026-12-21', '2026-12-27', [e('1', '2026-12-25', 'office', '09:00', '11:00')], types, S, '2026-12-31');
+    expect(sum.target).toBe(Math.round(4 * dailyTarget(S)));
+    expect(sum.balance).toBe(120 - sum.target);
+  });
+
+  it('a full-day entry on a holiday credits nothing', () => {
+    expect(computeDay('2026-12-25', [e('1', '2026-12-25', 'holiday')], types, S).credited).toBe(0);
+  });
+
+  it('Vacation on a holiday does not use up the allowance', () => {
+    const entries = [e('a', '2026-12-25', 'vacation'), e('b', '2026-12-24', 'vacation')];
+    expect(vacationDaysUsed(2026, entries, S)).toBe(1);
+    expect(vacationDaysUsed(2026, entries, off)).toBe(2);
   });
 });

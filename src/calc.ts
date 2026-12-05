@@ -1,5 +1,7 @@
 // Pure calculation logic. All durations are whole minutes; times are minutes since 00:00.
 
+import { holidayName } from './holidays';
+
 export interface EntryType {
   id: string;
   name: string;
@@ -51,6 +53,8 @@ export interface Settings {
   breakThresholdMin: number;
   /** Vacation days per year; 0 turns the counter off. */
   vacationDays: number;
+  /** NRW public holidays have a target of 0. */
+  publicHolidays: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -59,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   breakMin: 30,
   breakThresholdMin: 6 * 60,
   vacationDays: 0,
+  publicHolidays: true,
 };
 
 /** The default "Vacation" type. The counter counts entries of this type. */
@@ -192,8 +197,18 @@ export function dailyTarget(s: Settings): number {
   return s.weeklyTargetMin / s.workingDays.length;
 }
 
+/** Name of the public holiday on `date`, if the setting is on. */
+export function publicHoliday(date: string, s: Settings): string | undefined {
+  return s.publicHolidays ? holidayName(date) : undefined;
+}
+
+/** A working weekday that is not a public holiday: the days that carry a target. */
+export function isTargetDay(date: string, s: Settings): boolean {
+  return isWorkingDay(date, s) && publicHoliday(date, s) === undefined;
+}
+
 export function targetFor(date: string, s: Settings): number {
-  return isWorkingDay(date, s) ? dailyTarget(s) : 0;
+  return isTargetDay(date, s) ? dailyTarget(s) : 0;
 }
 
 export const RIBBON_FROM = 6 * 60;
@@ -380,11 +395,11 @@ export function yearRows(
   return { rows, total, carryIn };
 }
 
-/** Working days in `year` with a Vacation entry (weekend vacation does not use up the allowance). */
+/** Target days in `year` with a Vacation entry (weekend and public-holiday vacation do not use up the allowance). */
 export function vacationDaysUsed(year: number, entries: Entry[], s: Settings): number {
   const days = new Set<string>();
   for (const e of entries) {
-    if (e.typeId === VACATION_TYPE_ID && e.date.startsWith(`${year}-`) && isWorkingDay(e.date, s)) days.add(e.date);
+    if (e.typeId === VACATION_TYPE_ID && e.date.startsWith(`${year}-`) && isTargetDay(e.date, s)) days.add(e.date);
   }
   return days.size;
 }
