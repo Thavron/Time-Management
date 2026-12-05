@@ -6,6 +6,7 @@ import {
   computeDay,
   dailyTarget,
   fmtDuration,
+  forecastEnd,
   formatTimeFinal,
   formatTimeTyping,
   monthRange,
@@ -262,5 +263,43 @@ describe('public holidays (NRW)', () => {
     const entries = [e('a', '2026-12-25', 'vacation'), e('b', '2026-12-24', 'vacation')];
     expect(vacationDaysUsed(2026, entries, S)).toBe(1);
     expect(vacationDaysUsed(2026, entries, off)).toBe(2);
+  });
+});
+
+describe('forecastEnd', () => {
+  const D = '2026-12-07'; // Monday, target 7:48
+  const min = (hm: string) => parseHM(hm)!;
+  const at = (entries: Entry[], now: string) => forecastEnd(D, entries, types, S, min(now));
+
+  it('adds the 30 min break once the 6:00 threshold is crossed (start 08:00 -> 16:18)', () => {
+    expect(at([e('1', D, 'office', '08:00')], '09:00')).toEqual({ reached: false, at: min('16:18') });
+  });
+
+  it('a gap between entries counts toward the break (08:00-12:00, 12:30- -> 16:18)', () => {
+    const entries = [e('1', D, 'office', '08:00', '12:00'), e('2', D, 'office', '12:30')];
+    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18') });
+  });
+
+  it('a shorter gap leaves the rest of the break to deduct, same finish (10 min gap, 20 min deducted)', () => {
+    const entries = [e('1', D, 'office', '08:00', '12:00'), e('2', D, 'office', '12:10')];
+    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18') });
+  });
+
+  it('reports reached once the target is met', () => {
+    expect(at([e('1', D, 'office', '07:00')], '16:00')).toEqual({ reached: true });
+  });
+
+  it('no forecast without a running entry, without a target, or on a full-day entry', () => {
+    expect(at([e('1', D, 'office', '08:00', '12:00')], '13:00')).toBeUndefined();
+    expect(forecastEnd('2026-12-12', [e('1', '2026-12-12', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
+    expect(forecastEnd('2026-12-25', [e('1', '2026-12-25', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
+  });
+
+  it('no forecast when the target cannot be met before midnight', () => {
+    expect(at([e('1', D, 'office', '20:00')], '20:30')).toBeUndefined();
+  });
+
+  it('ignores a running entry of another day', () => {
+    expect(forecastEnd(D, [e('1', '2026-12-04', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
   });
 });
