@@ -280,6 +280,46 @@ export function computeDay(
   };
 }
 
+// ---------- end-of-day forecast ----------
+
+export interface Forecast {
+  /** True when the day's target is already met and stays met if the running entry goes on. */
+  reached: boolean;
+  /** Clock time in minutes when the target is met if the running entry is not stopped; undefined when reached or not possible today. */
+  at?: number;
+}
+
+/**
+ * When will today's target be met if the running entry goes on? Undefined when there is no
+ * running entry on `date`, no target, or the target cannot be met before midnight.
+ * Uses the real day rules (break deduction included), so the time shifts when the break
+ * threshold is crossed.
+ */
+export function forecastEnd(
+  date: string,
+  entries: Entry[],
+  types: Map<string, EntryType>,
+  s: Settings,
+  nowMin: number,
+): Forecast | undefined {
+  const running = entries.find((e) => e.date === date && e.end === undefined && e.start !== undefined && !types.get(e.typeId)?.fullDay);
+  if (!running || running.start! > nowMin) return undefined;
+  const target = targetFor(date, s);
+  if (target <= 0) return undefined;
+  if (entries.some((e) => e.date === date && types.get(e.typeId)?.fullDay)) return undefined;
+
+  const net = (t: number) => {
+    const withEnd = entries.map((e) => (e.id === running.id ? { ...e, end: t } : e));
+    return computeDay(date, withEnd, types, s).worked;
+  };
+  // Last minute at which the target is still missed; the target is met from the next minute on.
+  let last = -1;
+  for (let t = nowMin; t <= 24 * 60; t++) if (net(t) < target - 1e-9) last = t;
+  if (last === -1) return { reached: true };
+  if (last >= 24 * 60) return undefined;
+  return { reached: false, at: Math.ceil(last + 1) };
+}
+
 // ---------- period summary ----------
 
 export interface PeriodSummary {

@@ -8,6 +8,7 @@ import {
   fmtBalance,
   fmtClock,
   fmtDuration,
+  forecastEnd,
   fromDateStr,
   isTargetDay,
   publicHoliday,
@@ -309,6 +310,11 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
   const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
   const mo = d.toLocaleDateString('en-GB', { month: 'short' });
   const holiday = publicHoliday(date, state.data.settings);
+  const nowDate = new Date();
+  const forecast =
+    date === today
+      ? forecastEnd(date, state.data.entries, types, state.data.settings, nowDate.getHours() * 60 + nowDate.getMinutes())
+      : undefined;
 
   return h(
     'section',
@@ -343,6 +349,7 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
       h('b', {}, fmtDuration(total)),
       ` / ${fmtDuration(r.target)}`,
       r.breakDeducted > 0 ? h('div', { class: 'brk' }, `break −${fmtDuration(r.breakDeducted)}`) : null,
+      forecast ? h('div', { class: 'forecast' }, forecast.reached ? 'Target reached' : `Target at ${fmtClock(forecast.at!)}`) : null,
     ),
     progressBar(total, r.target),
   );

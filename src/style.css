@@ -93,6 +93,7 @@ button.timer.on { background: var(--neg); border-color: var(--neg); color: var(-
 .totals { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .totals b { color: var(--text); }
 .totals .brk { font-size: .75rem; }
+.totals .forecast { font-size: .75rem; color: var(--text); }
 
 /* ---------- day ribbon: the day from 06:00 to 22:00 ---------- */
 .ribbon { position: relative; height: 12px; border-radius: 3px; background: var(--soft); overflow: hidden; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; }
