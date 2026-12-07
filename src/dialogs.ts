@@ -25,6 +25,13 @@ import { state, typeMap } from './state';
 
 const uid = () => crypto.randomUUID();
 
+/** H:MM text field with the same typing mask as clock times (the numeric phone keyboard has no colon): 230 -> 2:30. */
+function durationInput(value = ''): HTMLInputElement {
+  const el = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'H:MM', maxlength: 5, value }) as HTMLInputElement;
+  maskTime(el);
+  return el;
+}
+
 /** Run a storage write. On failure show the reason in `error` and return false; on success re-render. */
 export async function commit(fn: () => Promise<void>, error: HTMLElement): Promise<boolean> {
   try {
@@ -159,8 +166,7 @@ const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function openSettings(): void {
   const s = state.data.settings;
-  const textInput = (value: string) =>
-    h('input', { type: 'text', inputmode: 'numeric', placeholder: 'H:MM', value }) as HTMLInputElement;
+  const textInput = (value: string) => durationInput(value);
   const weekly = textInput(fmtDuration(s.weeklyTargetMin));
   const breakMin = textInput(fmtDuration(s.breakMin));
   const threshold = textInput(fmtDuration(s.breakThresholdMin));
@@ -471,10 +477,11 @@ export function openAdjustments(): void {
 
   const date = h('input', { type: 'date', value: toDateStr(new Date()) }) as HTMLInputElement;
   const kind = h('select', {}, h('option', { value: '1' }, 'Add to balance (e.g. opening balance)'), h('option', { value: '-1' }, 'Deduct from balance (e.g. overtime payout)')) as HTMLSelectElement;
-  const amount = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'H:MM' }) as HTMLInputElement;
+  const amount = durationInput();
   const note = h('input', { type: 'text', maxlength: NOTE_MAX, placeholder: 'Optional' }) as HTMLInputElement;
 
   const add = async () => {
+    amount.dispatchEvent(new Event('blur')); // apply time formatting first
     const m = parseDuration(amount.value);
     if (m === null || m === 0) {
       error.textContent = 'Enter the amount as H:MM, more than 0:00.';
