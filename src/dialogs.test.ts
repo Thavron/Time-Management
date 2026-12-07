@@ -221,6 +221,17 @@ describe('balance corrections dialog', () => {
     expect(state.data.adjustments).toEqual([]);
   });
 
+  it('masks the amount like a clock time, so digits alone are enough', async () => {
+    openAdjustments();
+    const amount = document.querySelector<HTMLInputElement>('input[placeholder="H:MM"]')!;
+    amount.value = '230';
+    amount.dispatchEvent(new Event('input'));
+    expect(amount.value).toBe('2:30');
+    click('Add');
+    await tick();
+    expect(db.saveAdjustment).toHaveBeenCalledWith(expect.objectContaining({ minutes: 150 }));
+  });
+
   it('rejects a zero or malformed amount', async () => {
     openAdjustments();
     document.querySelector<HTMLInputElement>('input[placeholder="H:MM"]')!.value = '0:00';
