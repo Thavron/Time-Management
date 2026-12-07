@@ -17,6 +17,12 @@ import {
   parseHM,
   runningEntry,
   summarize,
+  adjustedIn,
+  runningMinutes,
+  runningTooLong,
+  startMinuteAgo,
+  daysSince,
+  backupDue,
   targetFor,
   validateEntry,
   weekRange,
@@ -301,5 +307,84 @@ describe('forecastEnd', () => {
 
   it('ignores a running entry of another day', () => {
     expect(forecastEnd(D, [e('1', '2026-12-04', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
+  });
+});
+
+describe('balance adjustments', () => {
+  const entries = [e('1', '2026-12-07', 'office', '08:00', '16:00')];
+  const today = '2026-12-20';
+  const adj = [
+    { id: 'a', date: '2026-12-10', minutes: 120 },
+    { id: 'b', date: '2026-12-11', minutes: -30 },
+    { id: 'c', date: '2027-01-02', minutes: 60 },
+  ];
+
+  it('sums adjustments in a date range', () => {
+    expect(adjustedIn('2026-12-07', '2026-12-13', adj)).toBe(90);
+    expect(adjustedIn('2026-12-14', '2026-12-20', adj)).toBe(0);
+  });
+
+  it('adds them to the period balance', () => {
+    const plain = summarize('2026-12-07', '2026-12-13', entries, types, S, today);
+    const r = summarize('2026-12-07', '2026-12-13', entries, types, S, today, adj);
+    expect(r.adjusted).toBe(90);
+    expect(r.balance).toBe(plain.balance + 90);
+  });
+
+  it('carries into later periods and the year view', () => {
+    const plain = carryOver('2026-12-14', entries, types, S, today);
+    expect(carryOver('2026-12-14', entries, types, S, today, adj)).toBe(plain + 90);
+    const y = yearRows(2026, entries, types, S, today, adj);
+    expect(y.total.adjusted).toBe(90);
+    expect(yearRows(2027, entries, types, S, today, adj).carryIn).toBe(y.total.balance);
+  });
+
+  it('starts counting at the month of the earliest adjustment', () => {
+    const opening = [{ id: 'o', date: '2026-11-05', minutes: 600 }];
+    expect(carryOver('2026-12-01', [], types, S, today, opening)).toBe(summarize('2026-11-01', '2026-11-30', [], types, S, today, opening).balance);
+    expect(carryOver('2026-11-01', [], types, S, today, opening)).toBe(0);
+    expect(summarize('2026-11-01', '2026-11-30', [], types, S, today, opening).adjusted).toBe(600);
+  });
+});
+
+describe('running entry warning', () => {
+  const run = { id: 'r', date: '2026-12-07', typeId: 'office', start: 9 * 60 };
+  const at = (h: number, m = 0, day = 7) => new Date(2026, 11, day, h, m);
+
+  it('counts minutes, across midnight too', () => {
+    expect(runningMinutes(run, at(10, 30))).toBe(90);
+    expect(runningMinutes(run, at(8))).toBe(0);
+    expect(runningMinutes(run, at(9, 0, 8))).toBe(24 * 60);
+  });
+
+  it('warns only at or past the limit, and never when off', () => {
+    expect(runningTooLong(run, at(20, 59), 12 * 60)).toBe(false);
+    expect(runningTooLong(run, at(21, 0), 12 * 60)).toBe(true);
+    expect(runningTooLong(run, at(23), 0)).toBe(false);
+    expect(runningTooLong(undefined, at(23), 60)).toBe(false);
+  });
+});
+
+describe('start earlier', () => {
+  it('subtracts minutes and stops at midnight', () => {
+    expect(startMinuteAgo(new Date(2026, 11, 7, 9, 30), 10)).toBe(9 * 60 + 20);
+    expect(startMinuteAgo(new Date(2026, 11, 7, 0, 5), 30)).toBe(0);
+    expect(startMinuteAgo(new Date(2026, 11, 7, 9, 30), -5)).toBe(9 * 60 + 30);
+  });
+});
+
+describe('backup reminder', () => {
+  const now = new Date(2026, 11, 20, 10);
+  it('counts days since the last backup', () => {
+    expect(daysSince('2026-12-06', now)).toBe(14);
+    expect(daysSince('2026-12-20', now)).toBe(0);
+    expect(daysSince(null, now)).toBeNull();
+    expect(daysSince('garbage', now)).toBeNull();
+  });
+  it('is due at the interval, never when off', () => {
+    expect(backupDue('2026-12-07', now, 14)).toBe(false);
+    expect(backupDue('2026-12-06', now, 14)).toBe(true);
+    expect(backupDue('2026-01-01', now, 0)).toBe(false);
+    expect(backupDue(null, now, 14)).toBe(true);
   });
 });

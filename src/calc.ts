@@ -55,6 +55,8 @@ export interface Settings {
   vacationDays: number;
   /** NRW public holidays have a target of 0. */
   publicHolidays: boolean;
+  /** Warn when an entry has been running this long (minutes); 0 turns the warning off. */
+  runningAlertMin: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,7 +66,61 @@ export const DEFAULT_SETTINGS: Settings = {
   breakThresholdMin: 6 * 60,
   vacationDays: 0,
   publicHolidays: true,
+  runningAlertMin: 0,
 };
+
+/** A manual change of the balance (opening balance, overtime payout, correction). Positive adds, negative deducts. */
+export interface Adjustment {
+  id: string;
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string;
+  /** Signed whole minutes, never 0. */
+  minutes: number;
+  note?: string;
+}
+
+/** Minutes of adjustments dated in [from, to]. */
+export function adjustedIn(from: string, to: string, adj: Adjustment[]): number {
+  let n = 0;
+  for (const a of adj) if (a.date >= from && a.date <= to) n += a.minutes;
+  return n;
+}
+
+/**
+ * How long a running entry has been going, in minutes, at `now` (a Date).
+ * Counts across midnight; 0 when the start is still in the future.
+ */
+export function runningMinutes(e: Entry, now: Date): number {
+  if (e.start === undefined) return 0;
+  const start = fromDateStr(e.date);
+  start.setHours(0, e.start, 0, 0);
+  return Math.max(0, Math.floor((now.getTime() - start.getTime()) / 60000));
+}
+
+/** True when a running entry has passed the warning limit (limit 0 = never). */
+export function runningTooLong(e: Entry | undefined, now: Date, limitMin: number): boolean {
+  return !!e && limitMin > 0 && runningMinutes(e, now) >= limitMin;
+}
+
+/** Start time (minutes since midnight) for an entry started `minutesAgo` minutes before `now`, never before 00:00 of today. */
+export function startMinuteAgo(now: Date, minutesAgo: number): number {
+  return Math.max(0, now.getHours() * 60 + now.getMinutes() - Math.max(0, minutesAgo));
+}
+
+/** Whole days since `from` (YYYY-MM-DD) at `now`; null when `from` is missing or unreadable. */
+export function daysSince(from: string | null | undefined, now: Date): number | null {
+  if (!from || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
+  const a = fromDateStr(from).getTime();
+  const b = fromDateStr(toDateStr(now)).getTime();
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+/** Is a backup reminder due? `everyDays` 0 = reminders off; no known backup date = due. */
+export function backupDue(lastBackup: string | null | undefined, now: Date, everyDays: number): boolean {
+  if (everyDays <= 0) return false;
+  const d = daysSince(lastBackup, now);
+  return d === null || d >= everyDays;
+}
 
 /** The default "Vacation" type. The counter counts entries of this type. */
 export const VACATION_TYPE_ID = 'vacation';
@@ -326,7 +382,9 @@ export interface PeriodSummary {
   worked: number;
   credited: number;
   target: number;
-  /** worked + credited - target */
+  /** Manual balance adjustments dated in the period. */
+  adjusted: number;
+  /** worked + credited + adjusted - target */
   balance: number;
 }
 
@@ -341,16 +399,18 @@ export function summarize(
   types: Map<string, EntryType>,
   s: Settings,
   today: string,
+  adj: Adjustment[] = [],
 ): PeriodSummary {
-  return toSummary(sumRange(from, to, entries, types, s, today));
+  return toSummary(sumRange(from, to, entries, types, s, today, adj));
 }
 
-function toSummary(r: { worked: number; credited: number; target: number }): PeriodSummary {
+function toSummary(r: { worked: number; credited: number; target: number; adjusted: number }): PeriodSummary {
   return {
     worked: r.worked,
     credited: Math.round(r.credited),
     target: Math.round(r.target),
-    balance: Math.round(r.worked + r.credited - r.target),
+    adjusted: r.adjusted,
+    balance: Math.round(r.worked + r.credited + r.adjusted - r.target),
   };
 }
 
@@ -362,6 +422,7 @@ function sumRange(
   types: Map<string, EntryType>,
   s: Settings,
   today: string,
+  adj: Adjustment[] = [],
 ) {
   let worked = 0;
   let credited = 0;
@@ -372,7 +433,7 @@ function sumRange(
     credited += r.credited;
     if (date <= today) target += r.target;
   }
-  return { worked, credited, target };
+  return { worked, credited, target, adjusted: adjustedIn(from, to, adj) };
 }
 
 // ---------- carry-over and year ----------
@@ -381,8 +442,8 @@ function sumRange(
  * First day of the month of the earliest entry. Carry-over and the year view count from here,
  * so empty history before you started tracking is not a deficit.
  */
-export function trackingStart(entries: Entry[]): string | undefined {
-  const first = entries.reduce<string | undefined>((m, e) => (m === undefined || e.date < m ? e.date : m), undefined);
+export function trackingStart(entries: Entry[], adj: Adjustment[] = []): string | undefined {
+  const first = [...entries, ...adj].reduce<string | undefined>((m, e) => (m === undefined || e.date < m ? e.date : m), undefined);
   return first === undefined ? undefined : monthRange(first).from;
 }
 
@@ -393,15 +454,16 @@ export function carryOver(
   types: Map<string, EntryType>,
   s: Settings,
   today: string,
+  adj: Adjustment[] = [],
 ): number {
-  return Math.round(rawCarry(from, entries, types, s, today));
+  return Math.round(rawCarry(from, entries, types, s, today, adj));
 }
 
-function rawCarry(from: string, entries: Entry[], types: Map<string, EntryType>, s: Settings, today: string): number {
-  const start = trackingStart(entries);
+function rawCarry(from: string, entries: Entry[], types: Map<string, EntryType>, s: Settings, today: string, adj: Adjustment[]): number {
+  const start = trackingStart(entries, adj);
   if (start === undefined || start >= from) return 0;
-  const r = sumRange(start, addDays(from, -1), entries, types, s, today);
-  return r.worked + r.credited - r.target;
+  const r = sumRange(start, addDays(from, -1), entries, types, s, today, adj);
+  return r.worked + r.credited + r.adjusted - r.target;
 }
 
 export interface MonthRow extends PeriodSummary {
@@ -419,19 +481,20 @@ export function yearRows(
   types: Map<string, EntryType>,
   s: Settings,
   today: string,
+  adj: Adjustment[] = [],
 ): { rows: MonthRow[]; total: PeriodSummary; carryIn: number } {
-  let running = rawCarry(`${year}-01-01`, entries, types, s, today);
+  let running = rawCarry(`${year}-01-01`, entries, types, s, today, adj);
   const carryIn = Math.round(running);
-  const start = trackingStart(entries);
+  const start = trackingStart(entries, adj);
   const rows = Array.from({ length: 12 }, (_, month) => {
     const { from, to } = monthRange(`${year}-${String(month + 1).padStart(2, '0')}-01`);
     // Months before tracking started stay empty instead of showing a deficit.
-    const raw = start !== undefined && to >= start ? sumRange(from, to, entries, types, s, today) : { worked: 0, credited: 0, target: 0 };
-    running += raw.worked + raw.credited - raw.target;
+    const raw = start !== undefined && to >= start ? sumRange(from, to, entries, types, s, today, adj) : { worked: 0, credited: 0, target: 0, adjusted: 0 };
+    running += raw.worked + raw.credited + raw.adjusted - raw.target;
     return { ...toSummary(raw), month, from, running: Math.round(running) };
   });
   const yearFrom = start !== undefined && start > `${year}-01-01` ? start : `${year}-01-01`;
-  const total = summarize(yearFrom, `${year}-12-31`, entries, types, s, today);
+  const total = summarize(yearFrom, `${year}-12-31`, entries, types, s, today, adj);
   return { rows, total, carryIn };
 }
 
