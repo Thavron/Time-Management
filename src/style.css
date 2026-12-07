@@ -174,3 +174,8 @@ input[type=color] { flex: none; width: 36px; height: 36px; padding: 2px; border:
   .type-row input[type=text] { flex: 1 1 calc(100% - 50px); min-width: 0; }
   .type-row .check { margin-left: 44px; margin-right: auto; }
 }
+
+/* reminders */
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.9rem; margin: 0 0 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); }
+.banner.warn { background: color-mix(in srgb, #d97706 18%, transparent); }
+.banner span { flex: 1 1 14rem; }

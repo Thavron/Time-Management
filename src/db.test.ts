@@ -12,7 +12,7 @@ const parse = (o: unknown) => parseImport(JSON.stringify(o));
 
 describe('parseImport', () => {
   it('accepts its own export', () => {
-    const d = parseImport(exportJson({ entries: base().entries, types: DEFAULT_TYPES, settings: DEFAULT_SETTINGS }));
+    const d = parseImport(exportJson({ entries: base().entries, types: DEFAULT_TYPES, settings: DEFAULT_SETTINGS, adjustments: [] }));
     expect(d.entries).toHaveLength(1);
   });
 
@@ -61,9 +61,32 @@ describe('parseImport', () => {
   });
 });
 
+describe('adjustments in backup', () => {
+  it('round-trips and defaults to none for older backups', () => {
+    const adjustments = [{ id: 'x', date: '2026-12-01', minutes: -90, note: 'payout' }];
+    const d = parseImport(exportJson({ entries: [], types: DEFAULT_TYPES, settings: DEFAULT_SETTINGS, adjustments }));
+    expect(d.adjustments).toEqual(adjustments);
+    expect(parse(base()).adjustments).toEqual([]);
+  });
+
+  it('rejects invalid adjustments', () => {
+    const bad = (a: unknown) => () => parse({ ...base(), adjustments: a });
+    expect(bad('x')).toThrow(/adjustment/);
+    expect(bad([{ id: 'x', date: '2026-12-01', minutes: 0 }])).toThrow(/adjustment/);
+    expect(bad([{ id: 'x', date: 'soon', minutes: 5 }])).toThrow(/adjustment/);
+    expect(bad([{ id: 'x', date: '2026-12-01', minutes: 1.5 }])).toThrow(/adjustment/);
+    expect(bad([{ id: 'x', date: '2026-12-01', minutes: 5 }, { id: 'x', date: '2026-12-02', minutes: 5 }])).toThrow(/adjustment/);
+  });
+
+  it('rejects a bad running-alert setting', () => {
+    expect(() => parse({ ...base(), settings: { ...DEFAULT_SETTINGS, runningAlertMin: -1 } })).toThrow(/settings/);
+  });
+});
+
 describe('exportCsv', () => {
   it('writes sorted rows, type names, empty times and escaped notes', () => {
     const csv = exportCsv({
+      adjustments: [],
       types: DEFAULT_TYPES,
       settings: DEFAULT_SETTINGS,
       entries: [

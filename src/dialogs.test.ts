@@ -7,12 +7,18 @@ vi.mock('./db', () => ({
   saveSettings: vi.fn(async () => {}),
   deleteEntry: vi.fn(async () => {}),
   isPersisted: vi.fn(async () => false),
+  saveAdjustment: vi.fn(async () => {}),
+  deleteAdjustment: vi.fn(async () => {}),
+  exportJson: vi.fn(() => '{}'),
+  exportCsv: vi.fn(() => ''),
 }));
 
 import * as db from './db';
 let openEntry: typeof import('./dialogs').openEntry;
 let openSettings: typeof import('./dialogs').openSettings;
 let openBackup: typeof import('./dialogs').openBackup;
+let openStartAt: typeof import('./dialogs').openStartAt;
+let openAdjustments: typeof import('./dialogs').openAdjustments;
 let state: typeof import('./state').state;
 
 const entry = { id: 'e1', date: '2026-12-07', typeId: 'office', start: 480, end: 990 };
@@ -25,14 +31,14 @@ beforeAll(async () => {
   const d = document.getElementById('dialog') as HTMLDialogElement;
   d.showModal = () => d.setAttribute('open', '');
   d.close = () => d.removeAttribute('open');
-  ({ openEntry, openBackup, openSettings } = await import('./dialogs'));
+  ({ openEntry, openBackup, openSettings, openStartAt, openAdjustments } = await import('./dialogs'));
   ({ state } = await import('./state'));
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
   document.getElementById('toast')?.remove();
-  state.data = { entries: [{ ...entry }], types: DEFAULT_TYPES.map((t) => ({ ...t })), settings: DEFAULT_SETTINGS };
+  state.data = { entries: [{ ...entry }], types: DEFAULT_TYPES.map((t) => ({ ...t })), settings: DEFAULT_SETTINGS, adjustments: [] };
   state.render = vi.fn();
   state.lastTypeId = undefined;
 });
@@ -159,5 +165,80 @@ describe('backup dialog', () => {
     openBackup();
     await tick();
     expect(document.querySelector('dialog')?.textContent).toContain('Storage is not protected');
+  });
+});
+
+describe('start earlier', () => {
+  it('starts a running entry at the typed time', async () => {
+    state.data.entries = [];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0));
+    try {
+      openStartAt();
+      const time = document.querySelector<HTMLInputElement>('input[placeholder="HH:MM"]')!;
+      click('15 min ago');
+      expect(time.value).toBe('09:45');
+      click('Start');
+      await vi.waitFor(() => expect(db.saveEntry).toHaveBeenCalled());
+      expect(db.saveEntry).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-07', typeId: 'office', start: 9 * 60 + 45 }));
+      expect(db.saveEntry).toHaveBeenCalledWith(expect.not.objectContaining({ end: expect.anything() }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects a start in the future', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 10, 0));
+    try {
+      openStartAt();
+      document.querySelector<HTMLInputElement>('input[placeholder="HH:MM"]')!.value = '11:00';
+      click('Start');
+      await tick();
+      expect(db.saveEntry).not.toHaveBeenCalled();
+      expect(document.querySelector('.error')?.textContent).toContain('future');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('balance corrections dialog', () => {
+  it('adds a deduction and deletes it again', async () => {
+    openAdjustments();
+    const sel = document.querySelector<HTMLSelectElement>('select')!;
+    sel.value = '-1';
+    document.querySelector<HTMLInputElement>('input[placeholder="H:MM"]')!.value = '2:30';
+    click('Add');
+    await tick();
+    expect(db.saveAdjustment).toHaveBeenCalledWith(expect.objectContaining({ minutes: -150 }));
+    expect(state.data.adjustments).toHaveLength(1);
+    expect(document.querySelector('dialog')?.textContent).toContain('-2:30');
+
+    click('Delete');
+    await tick();
+    expect(db.deleteAdjustment).toHaveBeenCalledWith(expect.any(String));
+    expect(state.data.adjustments).toEqual([]);
+  });
+
+  it('rejects a zero or malformed amount', async () => {
+    openAdjustments();
+    document.querySelector<HTMLInputElement>('input[placeholder="H:MM"]')!.value = '0:00';
+    click('Add');
+    await tick();
+    expect(db.saveAdjustment).not.toHaveBeenCalled();
+    expect(document.querySelector('.error')?.textContent).toContain('H:MM');
+  });
+});
+
+describe('backup export marks the backup date', () => {
+  it('stores today as the last backup and shows the reminder setting', () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    openBackup();
+    expect(document.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('14');
+    click('Export JSON');
+    expect(localStorage.getItem('lastBackup')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

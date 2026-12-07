@@ -21,15 +21,21 @@ import {
   weekRange,
   yearRows,
   runningEntry,
-  validateEntry,
+  runningMinutes,
+  runningTooLong,
+  backupDue,
+  daysSince,
+  adjustedIn,
   datesBetween,
   type Entry,
   type EntryType,
   type MonthRow,
 } from './calc';
 import * as db from './db';
-import { dialog, h, toast } from './dom';
-import { openBackup, openEntry, openSettings, openTypes } from './dialogs';
+import { dialog, h } from './dom';
+import { openAdjustments, openBackup, openEntry, openSettings, openStartAt, openTypes } from './dialogs';
+import { getBackupEvery, getLastBackup, isBackupSnoozed, snoozeBackup } from './device';
+import { toggleTimer } from './timer';
 import { state, typeMap } from './state';
 import { getTheme, setTheme } from './theme';
 
@@ -57,10 +63,10 @@ function render(): void {
         : state.scope === 'month'
           ? monthRange(state.anchor)
           : yearRange(state.anchor);
-  const { entries, settings } = state.data;
-  const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), entries, types, settings, today) : null;
-  const sum = year?.total ?? summarize(range.from, range.to, entries, types, settings, today);
-  const carry = year?.carryIn ?? carryOver(range.from, entries, types, settings, today);
+  const { entries, settings, adjustments } = state.data;
+  const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), entries, types, settings, today, adjustments) : null;
+  const sum = year?.total ?? summarize(range.from, range.to, entries, types, settings, today, adjustments);
+  const carry = year?.carryIn ?? carryOver(range.from, entries, types, settings, today, adjustments);
 
   const label =
     state.scope === 'day'
@@ -90,11 +96,14 @@ function render(): void {
         'div',
         { class: 'row' },
         h('button', { class: `primary timer${runningEntry(entries, types) ? ' on' : ''}`, onclick: toggleTimer }, runningEntry(entries, types) ? 'Stop' : 'Start'),
+        runningEntry(entries, types) ? null : h('button', { class: 'ghost', onclick: openStartAt, title: 'Start at an earlier time' }, 'Start earlier'),
+        h('button', { class: 'ghost', onclick: openAdjustments, title: 'Opening balance, payouts, corrections' }, 'Corrections'),
         h('button', { class: 'ghost', onclick: openSettings }, 'Settings'),
         h('button', { class: 'ghost', onclick: openTypes }, 'Types'),
         h('button', { class: 'ghost', onclick: openBackup }, 'Backup'),
       ),
     ),
+    ...banners(types),
     h(
       'div',
       { class: 'bar' },
@@ -131,6 +140,7 @@ function render(): void {
         card('Worked', fmtDuration(sum.worked)),
         card('Credited', fmtDuration(sum.credited)),
         card('Target', fmtDuration(sum.target)),
+        sum.adjusted !== 0 ? card('Corrections', fmtBalance(sum.adjusted), signClass(sum.adjusted)) : null,
         card('Carry-over', fmtBalance(carry), signClass(carry)),
         card('Total balance', fmtBalance(carry + sum.balance), signClass(carry + sum.balance)),
         vacationCard(),
@@ -140,38 +150,11 @@ function render(): void {
   );
 }
 
-/** Start a timed entry now, or set the end of the running one to now. */
-async function toggleTimer(): Promise<void> {
-  const types = typeMap();
-  const now = new Date();
-  const date = toDateStr(now);
-  const minute = now.getHours() * 60 + now.getMinutes();
-  const running = runningEntry(state.data.entries, types);
-  let entry: Entry;
-  if (running) {
-    if (running.date !== date) return toast(`Running entry from ${running.date}: edit it to set the end.`);
-    entry = { ...running, end: minute };
-  } else {
-    const timed = state.data.types.filter((t) => !t.archived && !t.fullDay);
-    const type = timed.find((t) => t.id === state.lastTypeId) ?? timed[0];
-    entry = { id: crypto.randomUUID(), date, typeId: type?.id ?? '', start: minute };
-  }
-  const err = validateEntry(entry, state.data.entries, types);
-  if (err) return toast(err);
-  try {
-    await db.saveEntry(entry);
-    state.data = await db.loadAll();
-  } catch (e) {
-    return toast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  render();
-}
-
 /** Phone view: one day at a time, a strip to jump within the week, swipe left/right for next/previous day. */
 function dayView(today: string, types: Map<string, EntryType>): HTMLElement {
   const { entries, settings } = state.data;
   const week = weekRange(state.anchor);
-  const w = summarize(week.from, week.to, entries, types, settings, today);
+  const w = summarize(week.from, week.to, entries, types, settings, today, state.data.adjustments);
   const strip = h(
     'div',
     { class: 'strip' },
@@ -310,6 +293,7 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
   const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
   const mo = d.toLocaleDateString('en-GB', { month: 'short' });
   const holiday = publicHoliday(date, state.data.settings);
+  const corr = adjustedIn(date, date, state.data.adjustments);
   const nowDate = new Date();
   const forecast =
     date === today
@@ -348,6 +332,7 @@ function dayCard(date: string, today: string, types: Map<string, EntryType>): HT
       { class: 'totals' },
       h('b', {}, fmtDuration(total)),
       ` / ${fmtDuration(r.target)}`,
+      corr !== 0 ? h('div', { class: `brk ${signClass(corr)}` }, `correction ${fmtBalance(corr)}`) : null,
       r.breakDeducted > 0 ? h('div', { class: 'brk' }, `break −${fmtDuration(r.breakDeducted)}`) : null,
       forecast ? h('div', { class: 'forecast' }, forecast.reached ? 'Target reached' : `Target at ${fmtClock(forecast.at!)}`) : null,
     ),
@@ -370,6 +355,52 @@ function ribbon(date: string, dayEntries: Entry[], today: string, types: Map<str
   return h('div', { class: 'ribbon', 'aria-hidden': 'true' }, ...segs);
 }
 
+// ---------- reminders ----------
+
+/** Banners above the calendar: entry running too long, backup overdue. */
+function banners(types: Map<string, EntryType>): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const now = new Date();
+  const running = runningEntry(state.data.entries, types);
+  if (runningTooLong(running, now, state.data.settings.runningAlertMin)) {
+    out.push(
+      h(
+        'div',
+        { class: 'banner warn', role: 'status' },
+        h('span', {}, `An entry has been running for ${fmtDuration(runningMinutes(running!, now))} (since ${running!.date} ${fmtClock(running!.start!)}). Forgot to stop?`),
+        h('button', { onclick: () => openEntry(running!) }, 'Edit entry'),
+      ),
+    );
+  }
+  const every = getBackupEvery();
+  const last = getLastBackup();
+  if (state.data.entries.length > 0 && backupDue(last, now, every) && !isBackupSnoozed()) {
+    out.push(
+      h(
+        'div',
+        { class: 'banner', role: 'status' },
+        h('span', {}, `Last backup ${daysSince(last, now)} days ago. Data lives only in this browser.`),
+        h('button', { onclick: openBackup }, 'Back up now'),
+        h('button', { onclick: () => (snoozeBackup(), render()) }, 'Later'),
+      ),
+    );
+  }
+  return out;
+}
+
+const notified = new Set<string>();
+
+/** Once a minute and on return to the app: redraw and, once per entry, show a system notification when permitted. */
+function checkRunning(): void {
+  const running = runningEntry(state.data.entries, typeMap());
+  const limit = state.data.settings.runningAlertMin;
+  if (!runningTooLong(running, new Date(), limit)) return;
+  render();
+  if (notified.has(running!.id) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  notified.add(running!.id);
+  new Notification('Time Management', { body: `An entry has been running for ${fmtDuration(runningMinutes(running!, new Date()))}. Forgot to stop?` });
+}
+
 // ---------- boot ----------
 
 async function boot(): Promise<void> {
@@ -390,8 +421,15 @@ async function boot(): Promise<void> {
     render();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') render();
+    if (document.visibilityState === 'visible') {
+      render();
+      checkRunning();
+    }
   });
+  window.setInterval(() => {
+    if (!dialog.open) checkRunning();
+  }, 60_000);
+  checkRunning();
 }
 
 void boot();

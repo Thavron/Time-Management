@@ -1,5 +1,8 @@
 import {
   dailyTarget,
+  startMinuteAgo,
+  type Adjustment,
+  fmtBalance,
   fmtClock,
   fmtDuration,
   NOTE_MAX,
@@ -15,6 +18,8 @@ import {
 } from './calc';
 import { THEMES, getTheme, setTheme, type ThemeId } from './theme';
 import * as db from './db';
+import { getBackupEvery, markBackup, setBackupEvery } from './device';
+import { startRunning } from './timer';
 import { closeDialog, h, maskTime, showDialog, toast } from './dom';
 import { state, typeMap } from './state';
 
@@ -161,6 +166,7 @@ export function openSettings(): void {
   const threshold = textInput(fmtDuration(s.breakThresholdMin));
   const vacation = h('input', { type: 'number', min: 0, max: 366, step: 1, value: s.vacationDays }) as HTMLInputElement;
   const holidays = h('input', { type: 'checkbox', checked: s.publicHolidays }) as HTMLInputElement;
+  const alertAfter = textInput(fmtDuration(s.runningAlertMin));
   const days = WEEK_ORDER.map((d) => ({
     d,
     box: h('input', { type: 'checkbox', checked: s.workingDays.includes(d) }) as HTMLInputElement,
@@ -172,9 +178,9 @@ export function openSettings(): void {
   const parse = (el: HTMLInputElement) => parseDuration(el.value);
 
   const save = async () => {
-    const w = parse(weekly), b = parse(breakMin), t = parse(threshold);
+    const w = parse(weekly), b = parse(breakMin), t = parse(threshold), a = parse(alertAfter);
     const wd = days.filter((x) => x.box.checked).map((x) => x.d);
-    if (w === null || b === null || t === null) {
+    if (w === null || b === null || t === null || a === null) {
       error.textContent = 'Use H:MM for all durations.';
       return;
     }
@@ -187,12 +193,15 @@ export function openSettings(): void {
       error.textContent = 'Vacation days must be a whole number from 0 to 366.';
       return;
     }
-    const next: Settings = { weeklyTargetMin: w, workingDays: wd, breakMin: b, breakThresholdMin: t, vacationDays: v, publicHolidays: holidays.checked };
+    const next: Settings = { weeklyTargetMin: w, workingDays: wd, breakMin: b, breakThresholdMin: t, vacationDays: v, publicHolidays: holidays.checked, runningAlertMin: a };
     const ok = await commit(async () => {
       await db.saveSettings(next);
       state.data.settings = next;
     }, error);
-    if (ok) closeDialog();
+    if (ok) {
+      closeDialog();
+      if (a > 0 && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
+    }
   };
 
   showDialog(
@@ -206,6 +215,7 @@ export function openSettings(): void {
     h('label', {}, 'Minimum break (H:MM)'), breakMin,
     h('label', {}, 'Apply break when a day has at least (H:MM)'), threshold,
     h('label', {}, 'Vacation days per year (0 = no counter)'), vacation,
+    h('label', {}, 'Warn when an entry runs longer than (H:MM, 0:00 = off)'), alertAfter,
     error,
     h(
       'div',
@@ -330,7 +340,23 @@ export function openBackup(): void {
     a.click();
     URL.revokeObjectURL(a.href);
   };
-  const exportFile = () => download(db.exportJson(state.data), 'application/json', 'json');
+  const exportFile = () => {
+    download(db.exportJson(state.data), 'application/json', 'json');
+    markBackup();
+    state.render();
+  };
+  const every = h('input', { type: 'number', min: 0, max: 365, step: 1, value: getBackupEvery() }) as HTMLInputElement;
+  every.addEventListener('change', () => {
+    const n = Number(every.value);
+    if (every.value.trim() === '' || !Number.isInteger(n) || n < 0 || n > 365) {
+      error.textContent = 'Reminder days must be a whole number from 0 to 365.';
+      every.value = String(getBackupEvery());
+      return;
+    }
+    error.textContent = '';
+    setBackupEvery(n);
+    state.render();
+  });
   const exportCsv = () => download(db.exportCsv(state.data), 'text/csv', 'csv');
 
   file.addEventListener('change', async () => {
@@ -358,9 +384,130 @@ export function openBackup(): void {
     storage,
     h('button', { onclick: exportFile }, 'Export JSON'),
     h('button', { onclick: exportCsv }, 'Export CSV (read-only, for spreadsheets)'),
+    h('label', {}, 'Remind me to export every (days, 0 = never; this device only)'),
+    every,
     h('label', {}, 'Import JSON (replaces everything)'),
     file,
     error,
     h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Close')),
+  );
+}
+
+// ---------- start at an earlier time ----------
+
+/** Start a running entry for today at a time in the past (forgot to press Start). */
+export function openStartAt(): void {
+  const now = new Date();
+  const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const time = h(
+    'input',
+    touch
+      ? { type: 'time', step: 60, value: fmtClock(startMinuteAgo(now, 0)) }
+      : { type: 'text', inputmode: 'numeric', placeholder: 'HH:MM', maxlength: 5, value: fmtClock(startMinuteAgo(now, 0)) },
+  ) as HTMLInputElement;
+  if (!touch) maskTime(time);
+  const error = h('div', { class: 'error', role: 'alert' });
+
+  const save = async () => {
+    time.dispatchEvent(new Event('blur'));
+    const m = parseHM(time.value);
+    const n = new Date();
+    if (m === null) {
+      error.textContent = 'Enter the time as HH:MM (24-hour).';
+      return;
+    }
+    if (m > n.getHours() * 60 + n.getMinutes()) {
+      error.textContent = 'The start cannot be in the future.';
+      return;
+    }
+    if (await startRunning(m)) closeDialog();
+  };
+  time.addEventListener('keydown', (ev) => {
+    if ((ev as KeyboardEvent).key !== 'Enter') return;
+    ev.preventDefault();
+    void save();
+  });
+
+  showDialog(
+    h('h2', {}, 'Start earlier'),
+    h('p', { class: 'muted' }, 'Start a running entry today at a time in the past.'),
+    h('div', { class: 'row' }, ...[5, 10, 15, 30, 60].map((n) => h('button', { class: 'small', onclick: () => (time.value = fmtClock(startMinuteAgo(new Date(), n))) }, `${n} min ago`))),
+    h('label', {}, 'Start'),
+    time,
+    error,
+    h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Cancel'), h('button', { class: 'primary', onclick: save }, 'Start')),
+  );
+}
+
+// ---------- balance corrections ----------
+
+export function openAdjustments(): void {
+  const error = h('div', { class: 'error', role: 'alert' });
+  const list = [...state.data.adjustments].sort((a, b) => b.date.localeCompare(a.date));
+
+  const rows = list.map((a) =>
+    h(
+      'div',
+      { class: 'type-row' },
+      h('span', {}, a.date),
+      h('b', { class: a.minutes > 0 ? 'pos' : 'neg' }, fmtBalance(a.minutes)),
+      h('span', { class: 'muted' }, a.note ?? ''),
+      h(
+        'button',
+        {
+          class: 'small danger',
+          onclick: async () => {
+            const ok = await commit(async () => {
+              await db.deleteAdjustment(a.id);
+              state.data.adjustments = state.data.adjustments.filter((x) => x.id !== a.id);
+            }, error);
+            if (ok) openAdjustments();
+          },
+        },
+        'Delete',
+      ),
+    ),
+  );
+
+  const date = h('input', { type: 'date', value: toDateStr(new Date()) }) as HTMLInputElement;
+  const kind = h('select', {}, h('option', { value: '1' }, 'Add to balance (e.g. opening balance)'), h('option', { value: '-1' }, 'Deduct from balance (e.g. overtime payout)')) as HTMLSelectElement;
+  const amount = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'H:MM' }) as HTMLInputElement;
+  const note = h('input', { type: 'text', maxlength: NOTE_MAX, placeholder: 'Optional' }) as HTMLInputElement;
+
+  const add = async () => {
+    const m = parseDuration(amount.value);
+    if (m === null || m === 0) {
+      error.textContent = 'Enter the amount as H:MM, more than 0:00.';
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) {
+      error.textContent = 'Choose a date.';
+      return;
+    }
+    const a: Adjustment = { id: uid(), date: date.value, minutes: m * Number(kind.value), ...(note.value.trim() ? { note: note.value.trim() } : {}) };
+    const ok = await commit(async () => {
+      await db.saveAdjustment(a);
+      state.data.adjustments = [...state.data.adjustments, a];
+    }, error);
+    if (ok) openAdjustments();
+  };
+  for (const f of [date, kind, amount, note]) {
+    f.addEventListener('keydown', (ev) => {
+      if ((ev as KeyboardEvent).key !== 'Enter') return;
+      ev.preventDefault();
+      void add();
+    });
+  }
+
+  showDialog(
+    h('h2', {}, 'Balance corrections'),
+    h('p', { class: 'muted' }, 'Manual changes to the balance. They are counted from their date on and change carry-over and total balance.'),
+    ...(rows.length ? rows : [h('p', { class: 'muted' }, 'None yet.')]),
+    h('label', {}, 'Date'), date,
+    h('label', {}, 'Kind'), kind,
+    h('label', {}, 'Amount (H:MM)'), amount,
+    h('label', {}, 'Note'), note,
+    error,
+    h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Close'), h('button', { class: 'primary', onclick: add }, 'Add')),
   );
 }
