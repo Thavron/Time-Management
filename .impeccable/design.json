@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T18:10:58.973825Z",
+  "title": "Design System: Time Management",
+  "extensions": {
+    "colorMeta": {
+      "dial-black": {
+        "role": "neutral",
+        "displayName": "Dial Black",
+        "canonical": "#0a0a0a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#131313",
+          "#1d1d1d",
+          "#2c2c2c",
+          "#55554f",
+          "#a0a0a0",
+          "#deded9",
+          "#f2f2f2"
+        ]
+      },
+      "dial-white": {
+        "role": "neutral",
+        "displayName": "Dial White",
+        "canonical": "#ebebe8",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#55554f",
+          "#a0a0a0",
+          "#cdcdc8",
+          "#deded9",
+          "#ebebe8",
+          "#f2f2f2",
+          "#ffffff"
+        ]
+      },
+      "hand-red": {
+        "role": "primary",
+        "displayName": "Hand Red",
+        "canonical": "#d71f14",
+        "tonalRamp": [
+          "#2b1512",
+          "#6e0f0a",
+          "#a3160d",
+          "#c4190f",
+          "#d71f14",
+          "#ff4a3d",
+          "#ff6b5e",
+          "#f6dedc"
+        ]
+      },
+      "ahead-green": {
+        "role": "tertiary",
+        "displayName": "Ahead Green",
+        "canonical": "#176b49",
+        "tonalRamp": [
+          "#0c3b28",
+          "#124f37",
+          "#176b49",
+          "#3f9a74",
+          "#6fd6a0",
+          "#9ee5bf",
+          "#c9f1dc",
+          "#e6f8ee"
+        ]
+      },
+      "warn-amber": {
+        "role": "tertiary",
+        "displayName": "Warn Amber",
+        "canonical": "#a85a00",
+        "tonalRamp": [
+          "#3d2000",
+          "#6e3b00",
+          "#a85a00",
+          "#d17d1a",
+          "#f0a14b",
+          "#f6bf80",
+          "#fadcb4",
+          "#fdf0dd"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Balance numeral",
+        "purpose": "The balance figure; one per view."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Dialog titles and the key total."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Day numbers and dial total."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Entries, forms, copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table heads and dialog section heads."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 20px 50px rgba(0,0,0,.35)",
+        "purpose": "Dialog floating over the page; the only in-app shadow besides the toast."
+      },
+      {
+        "name": "toast",
+        "value": "0 8px 24px rgba(0,0,0,.35)",
+        "purpose": "Toast above the bottom bar."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": ".15s border-color, background, color",
+        "purpose": "Button state changes."
+      },
+      {
+        "name": "progress",
+        "value": ".3s width",
+        "purpose": "Progress bar fill; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "custom",
+      "refersTo": "button-primary",
+      "description": "Ink-filled primary or selected button.",
+      "html": "<button class=\"ds-btn-primary\">Add entry</button>",
+      "css": ".ds-btn-primary{font:inherit;background:var(--text);border:1px solid var(--text);color:var(--bg);font-weight:600;border-radius:6px;padding:7px 14px;cursor:pointer;transition:border-color .15s,background .15s,color .15s}.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Hairline button on a card fill.",
+      "html": "<button class=\"ds-btn\">More</button>",
+      "css": ".ds-btn{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 14px;cursor:pointer;transition:border-color .15s}.ds-btn:hover{border-color:var(--text)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Timer Button (running)",
+      "kind": "button",
+      "refersTo": "button-timer-on",
+      "description": "Start/Stop while an entry is running: the red hand.",
+      "html": "<button class=\"ds-btn-timer\">Stop</button>",
+      "css": ".ds-btn-timer{font:inherit;color:var(--on-accent);background:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:7px 14px;cursor:pointer}.ds-btn-timer:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Entry Chip",
+      "kind": "chip",
+      "refersTo": "entry-chip",
+      "description": "Pill showing a time range and type, with the type colour dot.",
+      "html": "<span class=\"ds-entry\">09:00-12:30 <small>Work</small></span>",
+      "css": ".ds-entry{display:inline-flex;gap:6px;align-items:baseline;position:relative;padding:3px 8px 3px 20px;font-size:.85rem;border:1px solid var(--line);border-radius:99px;color:var(--text)}.ds-entry::before{content:'';position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#4a90d9}.ds-entry small{color:var(--muted)}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Hairline field on the page background.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"09:00\">",
+      "css": ".ds-input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}.ds-input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Day Ribbon",
+      "kind": "custom",
+      "description": "06:00-22:00 hatched day track.",
+      "html": "<div class=\"ds-ribbon\"><i class=\"ds-seg\" style=\"left:18%;width:22%\"></i><i class=\"ds-seg ds-run\" style=\"left:50%;width:14%\"></i></div>",
+      "css": ".ds-ribbon{position:relative;height:10px;overflow:hidden;background-color:var(--soft);background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:25% 100%}.ds-seg{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(90deg,var(--text) 0 2px,transparent 2px 3px)}.ds-run{background:repeating-linear-gradient(135deg,var(--accent) 0 3px,transparent 3px 6px);outline:1px solid var(--accent);outline-offset:-1px}"
+    },
+    {
+      "name": "Dial",
+      "kind": "custom",
+      "description": "Station-clock face with worked arc, red hand and hub.",
+      "html": "<svg viewBox=\"0 0 320 320\" width=\"180\" height=\"180\"><circle class=\"ds-face\" cx=\"160\" cy=\"160\" r=\"154\"/><line class=\"ds-tick\" x1=\"160\" y1=\"10\" x2=\"160\" y2=\"30\"/><path class=\"ds-arc\" d=\"M160 20 A140 140 0 0 1 300 160\"/><line class=\"ds-hand\" x1=\"160\" y1=\"160\" x2=\"250\" y2=\"90\"/><circle class=\"ds-hub\" cx=\"160\" cy=\"160\" r=\"6\"/><text class=\"ds-total\" x=\"160\" y=\"206\" text-anchor=\"middle\">5:42</text></svg>",
+      "css": ".ds-face{fill:var(--card);stroke:var(--line)}.ds-tick{stroke:var(--text);stroke-width:3}.ds-arc{fill:none;stroke:var(--text);stroke-width:14}.ds-hand{stroke:var(--accent);stroke-width:3;stroke-linecap:round}.ds-hub{fill:var(--accent)}.ds-total{fill:var(--text);font-size:44px;font-weight:500}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Black Dial",
+    "overview": "Today is a station clock. Worked time sweeps around a round face as a solid arc, and the running entry is the red hand. Everything else is a matte surface divided by hairlines. The system follows the OS: black dial in dark mode, white dial in light mode. System Helvetica-style sans with tabular numerals; oversized light balance numeral.",
+    "keyCharacteristics": [
+      "One red (hand) for live and behind only.",
+      "Hairline 1px seams in place of boxes and shadows.",
+      "Hand-drawn SVG dial, 16 hour ticks, 06:00 at top.",
+      "Tabular numerals on the whole body.",
+      "Light and dark swap the same tokens; there is no theme setting."
+    ],
+    "rules": [
+      {
+        "name": "The One Hand Rule",
+        "body": "The accent colour marks only what is live or off-target.",
+        "section": "colors"
+      },
+      {
+        "name": "The Primary Is Ink Rule",
+        "body": "Primary buttons and selected states fill with the text colour; accent only when the timer runs.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every figure is tabular; columns of hours must align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Separate with a 1px line; no shadow on in-flow surfaces.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use --accent only for live, running, or behind-target marks.",
+      "Do separate with 1px --line hairlines; emphasise with a --text hairline.",
+      "Do fill primary and selected controls with ink (--text on --bg).",
+      "Do keep numerals tabular and show exact figures with signs next to colour.",
+      "Do draw new marks inside the dial's geometry (16 ticks, 06:00 at top) when extending it.",
+      "Do change light and dark by swapping the token set only."
+    ],
+    "donts": [
+      "Don't add shadows to in-flow surfaces; only floating overlays (dialog, toast) have one.",
+      "Don't introduce a second accent or fill cards with tint.",
+      "Don't load web fonts or external assets; the app is offline.",
+      "Don't use colour alone to convey ahead/behind or progress.",
+      "Don't return to the stat-card dashboard: no grid of equal boxed cards for the headline figure."
+    ]
+  }
+}

@@ -31,6 +31,10 @@ export function maskTime(input: HTMLInputElement): void {
 export function showDialog(...children: Child[]): void {
   dialog.replaceChildren(...(children.filter(Boolean) as Node[]));
   if (!dialog.open) dialog.showModal();
+  // A long form can hide its inline error below the fold: bring it into view when it fills.
+  dialog.querySelectorAll('.error').forEach((el) =>
+    new MutationObserver(() => el.textContent && el.scrollIntoView?.({ block: 'nearest' })).observe(el, { childList: true, characterData: true, subtree: true }),
+  );
 }
 
 export const closeDialog = () => dialog.close();

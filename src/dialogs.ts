@@ -8,6 +8,7 @@ import {
   NOTE_MAX,
   parseDuration,
   parseHM,
+  runningEntry,
   sortTypes,
   toDateStr,
   typeColor,
@@ -16,7 +17,6 @@ import {
   type EntryType,
   type Settings,
 } from './calc';
-import { THEMES, getTheme, setTheme, type ThemeId } from './theme';
 import * as db from './db';
 import { getBackupEvery, markBackup, setBackupEvery } from './device';
 import { startRunning } from './timer';
@@ -24,6 +24,20 @@ import { closeDialog, h, maskTime, showDialog, toast } from './dom';
 import { state, typeMap } from './state';
 
 const uid = () => crypto.randomUUID();
+
+/** Date input plus the same date spelled out ("Wed 9 December 2026"): the picker's own format follows the browser locale and can read as day/month or month/day. */
+function dateField(value: string): { input: HTMLInputElement; help: HTMLElement } {
+  const input = h('input', { type: 'date', value }) as HTMLInputElement;
+  const help = h('small', { class: 'muted' });
+  const sync = () => {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(input.value) ? new Date(`${input.value}T12:00`) : null;
+    help.textContent = d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  };
+  input.addEventListener('input', sync);
+  input.addEventListener('change', sync);
+  sync();
+  return { input, help };
+}
 
 /** H:MM text field with the same typing mask as clock times (the numeric phone keyboard has no colon): 230 -> 2:30. */
 function durationInput(value = ''): HTMLInputElement {
@@ -44,6 +58,18 @@ export async function commit(fn: () => Promise<void>, error: HTMLElement): Promi
   return true;
 }
 
+/** Toast with an Undo that runs `restore` and redraws. */
+function undoable(message: string, restore: () => Promise<void>): void {
+  toast(message, 'Undo', async () => {
+    try {
+      await restore();
+      state.render();
+    } catch (err) {
+      toast(`Could not restore: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  });
+}
+
 // ---------- entry dialog ----------
 
 export function openEntry(initial: Entry): void {
@@ -53,7 +79,7 @@ export function openEntry(initial: Entry): void {
   const defaultType =
     initial.typeId || (selectable.some((t) => t.id === state.lastTypeId) ? state.lastTypeId! : (selectable.find((t) => !t.fullDay) ?? selectable[0])?.id) || '';
 
-  const date = h('input', { type: 'date', value: initial.date }) as HTMLInputElement;
+  const { input: date, help: dateHelp } = dateField(initial.date);
   const typeSel = h(
     'select',
     {},
@@ -142,10 +168,12 @@ export function openEntry(initial: Entry): void {
 
   showDialog(
     h('h2', {}, isNew ? 'Add entry' : 'Edit entry'),
-    h('label', {}, 'Date'), date,
+    h('label', {}, 'Date'), date, dateHelp,
     h('label', {}, 'Type'), typeSel,
     timesBox,
     h('label', {}, 'Note'), note,
+    // shortcut: shown on every new entry on non-touch screens, never dismissed; add a seen flag if it gets noisy
+    isNew && !touch ? h('p', { class: 'muted hint' }, 'Tip: type a type\'s first letter (v = Vacation) and press Enter to save. 730 becomes 07:30.') : null,
     error,
     h(
       'div',
@@ -177,8 +205,6 @@ export function openSettings(): void {
     d,
     box: h('input', { type: 'checkbox', checked: s.workingDays.includes(d) }) as HTMLInputElement,
   }));
-  const themeSelect = h('select', { 'aria-label': 'Theme' }, ...THEMES.map((t) => h('option', { value: t.id, selected: t.id === getTheme() }, t.name))) as HTMLSelectElement;
-  themeSelect.addEventListener('change', () => setTheme(themeSelect.value as ThemeId));
   const error = h('div', { class: 'error', role: 'alert' });
 
   const parse = (el: HTMLInputElement) => parseDuration(el.value);
@@ -212,14 +238,16 @@ export function openSettings(): void {
 
   showDialog(
     h('h2', {}, 'Settings'),
-    h('label', {}, 'Theme (this device only)'), themeSelect,
+    h('h3', {}, 'Week'),
     h('label', {}, 'Weekly target (H:MM)'), weekly,
     h('p', { class: 'muted' }, `Daily target: ${fmtDuration(dailyTarget(s))}`),
     h('label', {}, 'Working days'),
     h('div', {}, ...days.map(({ d, box }) => h('label', { class: 'check' }, box, DAY_NAMES[d]))),
-    h('label', { class: 'check' }, holidays, 'Public holidays (NRW) have no target'),
+    h('label', { class: 'check' }, holidays, 'Public holidays in North Rhine-Westphalia (Germany) have no target'),
+    h('h3', {}, 'Break'),
     h('label', {}, 'Minimum break (H:MM)'), breakMin,
     h('label', {}, 'Apply break when a day has at least (H:MM)'), threshold,
+    h('h3', {}, 'Vacation and alerts'),
     h('label', {}, 'Vacation days per year (0 = no counter)'), vacation,
     h('label', {}, 'Warn when an entry runs longer than (H:MM, 0:00 = off)'), alertAfter,
     error,
@@ -291,7 +319,12 @@ export function openTypes(): void {
               await db.deleteType(t.id);
               state.data.types = state.data.types.filter((x) => x.id !== t.id);
             }, error);
-            if (ok) openTypes();
+            if (!ok) return;
+            openTypes();
+            undoable('Type deleted.', async () => {
+              await db.saveType(t);
+              state.data.types = sortTypes([...state.data.types, t]);
+            });
           },
         }, 'Delete');
     return h('div', { class: 'type-row' }, color, name, h('label', { class: 'check' }, full, 'Full day'), arch, del);
@@ -467,7 +500,12 @@ export function openAdjustments(): void {
               await db.deleteAdjustment(a.id);
               state.data.adjustments = state.data.adjustments.filter((x) => x.id !== a.id);
             }, error);
-            if (ok) openAdjustments();
+            if (!ok) return;
+            openAdjustments();
+            undoable('Correction deleted.', async () => {
+              await db.saveAdjustment(a);
+              state.data.adjustments = [...state.data.adjustments, a];
+            });
           },
         },
         'Delete',
@@ -475,7 +513,7 @@ export function openAdjustments(): void {
     ),
   );
 
-  const date = h('input', { type: 'date', value: toDateStr(new Date()) }) as HTMLInputElement;
+  const { input: date, help: dateHelp } = dateField(toDateStr(new Date()));
   const kind = h('select', {}, h('option', { value: '1' }, 'Add to balance (e.g. opening balance)'), h('option', { value: '-1' }, 'Deduct from balance (e.g. overtime payout)')) as HTMLSelectElement;
   const amount = durationInput();
   const note = h('input', { type: 'text', maxlength: NOTE_MAX, placeholder: 'Optional' }) as HTMLInputElement;
@@ -510,11 +548,28 @@ export function openAdjustments(): void {
     h('h2', {}, 'Balance corrections'),
     h('p', { class: 'muted' }, 'Manual changes to the balance. They are counted from their date on and change carry-over and total balance.'),
     ...(rows.length ? rows : [h('p', { class: 'muted' }, 'None yet.')]),
-    h('label', {}, 'Date'), date,
+    h('label', {}, 'Date'), date, dateHelp,
     h('label', {}, 'Kind'), kind,
     h('label', {}, 'Amount (H:MM)'), amount,
     h('label', {}, 'Note'), note,
     error,
     h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Close'), h('button', { class: 'primary', onclick: add }, 'Add')),
+  );
+}
+
+// ---------- menu (the infrequent actions) ----------
+
+export function openMenu(): void {
+  const go = (open: () => void) => () => open();
+  showDialog(
+    h('h2', {}, 'More'),
+    h('div', { class: 'menu' },
+      runningEntry(state.data.entries, typeMap()) ? null : h('button', { onclick: go(openStartAt) }, 'Start earlier', h('small', {}, 'Start a running entry at a past time')),
+      h('button', { onclick: go(openAdjustments) }, 'Corrections', h('small', {}, 'Opening balance, payouts')),
+      h('button', { onclick: go(openSettings) }, 'Settings', h('small', {}, 'Targets, break rule, alerts')),
+      h('button', { onclick: go(openTypes) }, 'Types', h('small', {}, 'Add, rename, recolour, archive')),
+      h('button', { onclick: go(openBackup) }, 'Backup', h('small', {}, 'Export, import, reminders')),
+    ),
+    h('div', { class: 'actions' }, h('button', { onclick: closeDialog }, 'Close')),
   );
 }
