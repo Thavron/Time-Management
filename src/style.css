@@ -62,6 +62,7 @@ button.timer.on { background: var(--accent); border-color: var(--accent); color:
 .dial-arc.live { stroke: var(--accent); stroke-width: 6; stroke-dasharray: 4 3; }
 .dial-full { fill: none; stroke: var(--text); stroke-width: 14; opacity: .3; }
 .dial-target { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 3 5; }
+.dial-target-mark { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
 .dial-hand { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
 .dial-hub { fill: var(--accent); }
 .dial-total { fill: var(--text); font-size: 44px; font-weight: 500; }

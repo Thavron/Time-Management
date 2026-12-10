@@ -25,7 +25,7 @@
 ### Tracking
 - Entries with date, type, start and end time (`HH:MM`, no overlaps) and an optional note
 - **Start / Stop** a running entry with one button, or **Start earlier** (5, 10, 15, 30, 60 min ago)
-- **Station-clock dial:** worked time as an arc, a red hand for a running entry, and the time you reach today's target
+- **Station-clock dial:** worked time as an arc, a red hand for a running entry, and a red marker where you reach today's target
 - Day, week, month and year views, with a day ribbon per entry
 - **Undo** after deleting an entry, a correction or a type
 - Optional warning when an entry runs too long
@@ -82,7 +82,8 @@ Everything is calculated in whole minutes from the stored entries, so changing a
 - In the entry dialog, type the first letter of a type and press **Enter** to save at once; press the letter again to cycle through types that share it.
 - Leave **End** empty to start a running entry. It is not counted until it has an end, and it blocks overlapping entries after its start.
 - **Start** uses the last type you saved. If the running entry is from an earlier day, or the new one would overlap another, nothing changes and a message explains why.
-- While an entry runs today, the day card shows **Target at HH:MM**, using the real rules including the automatic break.
+- Today, the day card and the dial's red marker show **Target at HH:MM** until the target is reached, assuming work starts now (or right after your latest entry ends). It uses the real rules including the automatic break.
+- The screen updates by itself every minute, so the dial hand and the target time stay current without any click.
 
 </details>
 

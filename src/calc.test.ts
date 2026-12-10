@@ -278,25 +278,40 @@ describe('forecastEnd', () => {
   const at = (entries: Entry[], now: string) => forecastEnd(D, entries, types, S, min(now));
 
   it('adds the 30 min break once the 6:00 threshold is crossed (start 08:00 -> 16:18)', () => {
-    expect(at([e('1', D, 'office', '08:00')], '09:00')).toEqual({ reached: false, at: min('16:18') });
+    expect(at([e('1', D, 'office', '08:00')], '09:00')).toEqual({ reached: false, at: min('16:18'), from: min('09:00') });
   });
 
   it('a gap between entries counts toward the break (08:00-12:00, 12:30- -> 16:18)', () => {
     const entries = [e('1', D, 'office', '08:00', '12:00'), e('2', D, 'office', '12:30')];
-    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18') });
+    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18'), from: min('13:00') });
   });
 
   it('a shorter gap leaves the rest of the break to deduct, same finish (10 min gap, 20 min deducted)', () => {
     const entries = [e('1', D, 'office', '08:00', '12:00'), e('2', D, 'office', '12:10')];
-    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18') });
+    expect(at(entries, '13:00')).toEqual({ reached: false, at: min('16:18'), from: min('13:00') });
+  });
+
+  it('a running entry that starts later today counts from its start (now 09:00, start 15:00 -> 23:18)', () => {
+    expect(at([e('1', D, 'office', '15:00')], '09:00')).toEqual({ reached: false, at: min('23:18'), from: min('15:00') });
   });
 
   it('reports reached once the target is met', () => {
     expect(at([e('1', D, 'office', '07:00')], '16:00')).toEqual({ reached: true });
   });
 
-  it('no forecast without a running entry, without a target, or on a full-day entry', () => {
-    expect(at([e('1', D, 'office', '08:00', '12:00')], '13:00')).toBeUndefined();
+  it('with only finished entries, assumes work resumes now (08:00-12:00, now 13:00 -> 16:48)', () => {
+    expect(at([e('1', D, 'office', '08:00', '12:00')], '13:00')).toEqual({ reached: false, at: min('16:48'), from: min('13:00') });
+  });
+
+  it('counts from the end of an entry that ends after now (08:00-15:00, now 13:00 -> from 15:00)', () => {
+    expect(at([e('1', D, 'office', '08:00', '15:00')], '13:00')).toEqual({ reached: false, at: min('16:18'), from: min('15:00') });
+  });
+
+  it('with no entries, assumes work starts now (now 09:00 -> 17:18)', () => {
+    expect(at([], '09:00')).toEqual({ reached: false, at: min('17:18'), from: min('09:00') });
+  });
+
+  it('no forecast on a non-working day or a holiday', () => {
     expect(forecastEnd('2026-12-12', [e('1', '2026-12-12', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
     expect(forecastEnd('2026-12-25', [e('1', '2026-12-25', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
   });
@@ -306,7 +321,7 @@ describe('forecastEnd', () => {
   });
 
   it('ignores a running entry of another day', () => {
-    expect(forecastEnd(D, [e('1', '2026-12-04', 'office', '08:00')], types, S, min('09:00'))).toBeUndefined();
+    expect(forecastEnd(D, [e('1', '2026-12-04', 'office', '08:00')], types, S, min('09:00'))).toEqual({ reached: false, at: min('17:18'), from: min('09:00') });
   });
 });
 
