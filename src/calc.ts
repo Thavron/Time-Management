@@ -343,11 +343,13 @@ export interface Forecast {
   reached: boolean;
   /** Clock time in minutes when the target is met if the running entry is not stopped; undefined when reached or not possible today. */
   at?: number;
+  /** Clock time in minutes the forecast counts from: now, or later when the last entry ends or starts later. */
+  from?: number;
 }
 
 /**
- * When will today's target be met if the running entry goes on? Undefined when there is no
- * running entry on `date`, no target, or the target cannot be met before midnight.
+ * When will today's target be met if the running entry goes on (or, when nothing runs, if work
+ * starts now)? Undefined when no target, or the target cannot be met before midnight.
  * Uses the real day rules (break deduction included), so the time shifts when the break
  * threshold is crossed.
  */
@@ -358,8 +360,17 @@ export function forecastEnd(
   s: Settings,
   nowMin: number,
 ): Forecast | undefined {
-  const running = entries.find((e) => e.date === date && e.end === undefined && e.start !== undefined && !types.get(e.typeId)?.fullDay);
-  if (!running || running.start! > nowMin) return undefined;
+  const timed = entries.filter((e) => e.date === date && e.start !== undefined && !types.get(e.typeId)?.fullDay);
+  let running = timed.find((e) => e.end === undefined);
+  const typeId = timed.length ? timed[timed.length - 1].typeId : [...types.values()].find((t) => !t.fullDay)?.id;
+  let from = Math.max(nowMin, running?.start ?? 0);
+  if (!running && typeId) {
+    // Nothing runs: assume work starts now (or at the latest end), so the target time is always known.
+    from = Math.max(nowMin, ...timed.map((e) => e.end!));
+    running = { id: '\0resume', date, typeId, start: from };
+    entries = [...entries, running];
+  }
+  if (!running) return undefined;
   const target = targetFor(date, s);
   if (target <= 0) return undefined;
   if (entries.some((e) => e.date === date && types.get(e.typeId)?.fullDay)) return undefined;
@@ -370,10 +381,10 @@ export function forecastEnd(
   };
   // Last minute at which the target is still missed; the target is met from the next minute on.
   let last = -1;
-  for (let t = nowMin; t <= 24 * 60; t++) if (net(t) < target - 1e-9) last = t;
+  for (let t = from; t <= 24 * 60; t++) if (net(t) < target - 1e-9) last = t;
   if (last === -1) return { reached: true };
   if (last >= 24 * 60) return undefined;
-  return { reached: false, at: Math.ceil(last + 1) };
+  return { reached: false, at: Math.ceil(last + 1), from };
 }
 
 // ---------- period summary ----------

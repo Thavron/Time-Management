@@ -221,7 +221,13 @@ function dial(date: string, today: string, types: Map<string, EntryType>): HTMLE
     svg('circle', { class: 'dial-face', cx: 160, cy: 160, r: 154 }),
     ...marks,
     ...arcs,
-    ...(targetAt !== undefined ? [svg('path', { class: 'dial-target', d: arcPath(140, deg(nowMin), deg(targetAt)) })] : []),
+    ...(targetAt !== undefined
+      ? [
+          svg('path', { class: 'dial-target', d: arcPath(140, deg(forecast?.from ?? nowMin), deg(targetAt)) }),
+          // Outside 06:00-22:00 the angle clamps to the top, so a tick there would point at 06:00.
+          ...(targetAt >= 6 * 60 && targetAt < 22 * 60 ? [svg('line', { class: 'dial-target-mark', x1: polar(104, deg(targetAt))[0], y1: polar(104, deg(targetAt))[1], x2: polar(152, deg(targetAt))[0], y2: polar(152, deg(targetAt))[1] })] : []),
+        ]
+      : []),
     ...(running ? [svg('line', { class: 'dial-hand', x1: 160, y1: 160, x2: polar(134, deg(nowMin))[0], y2: polar(134, deg(nowMin))[1] }), svg('line', { class: 'dial-hand', x1: 160, y1: 160, x2: polar(-16, deg(nowMin))[0], y2: polar(-16, deg(nowMin))[1] }), svg('circle', { class: 'dial-hub', cx: 160, cy: 160, r: 6 })] : []),
     svg('text', { class: 'dial-total', x: 160, y: 200, 'text-anchor': 'middle' }, fmtDuration(total)),
     svg('text', { class: 'dial-sub', x: 160, y: 220, 'text-anchor': 'middle' }, `of ${fmtDuration(r.target)}`),
@@ -516,11 +522,11 @@ function banners(types: Map<string, EntryType>): HTMLElement[] {
 const notified = new Set<string>();
 
 /** Once a minute and on return to the app: redraw and, once per entry, show a system notification when permitted. */
-function checkRunning(): void {
+function checkRunning(rendered = false): void {
   const running = runningEntry(state.data.entries, typeMap());
   const limit = state.data.settings.runningAlertMin;
   if (!runningTooLong(running, new Date(), limit)) return;
-  render();
+  if (!rendered) render();
   if (notified.has(running!.id) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   notified.add(running!.id);
   new Notification('Time Management', { body: `An entry has been running for ${fmtDuration(runningMinutes(running!, new Date()))}. Forgot to stop?` });
@@ -558,9 +564,17 @@ async function boot(): Promise<void> {
       checkRunning();
     }
   });
+  let lastMin = -1;
   window.setInterval(() => {
-    if (!dialog.open) checkRunning();
-  }, 60_000);
+    if (dialog.open) return;
+    // Everything on screen is whole minutes, so a rebuild only matters when the minute changes;
+    // rebuilding every second would swallow clicks and drop focus.
+    const m = Math.floor(Date.now() / 60_000);
+    if (m === lastMin) return;
+    lastMin = m;
+    render();
+    checkRunning(true);
+  }, 1000);
   checkRunning();
 }
 
