@@ -11,6 +11,7 @@ import {
   forecastEnd,
   fromDateStr,
   isTargetDay,
+  withRunningUntil,
   publicHoliday,
   monthRange,
   typeColor,
@@ -62,9 +63,11 @@ function render(): void {
           ? monthRange(state.anchor)
           : yearRange(state.anchor);
   const { entries, settings, adjustments } = state.data;
-  const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), entries, types, settings, today, adjustments) : null;
-  const sum = year?.total ?? summarize(range.from, range.to, entries, types, settings, today, adjustments);
-  const carry = year?.carryIn ?? carryOver(range.from, entries, types, settings, today, adjustments);
+  // The running entry counts up to now, so the balance is live.
+  const live = withRunningUntil(entries, types, new Date());
+  const year = state.scope === 'year' ? yearRows(fromDateStr(state.anchor).getFullYear(), live, types, settings, today, adjustments) : null;
+  const sum = year?.total ?? summarize(range.from, range.to, live, types, settings, today, adjustments);
+  const carry = year?.carryIn ?? carryOver(range.from, live, types, settings, today, adjustments);
 
   const label =
     state.scope === 'day'

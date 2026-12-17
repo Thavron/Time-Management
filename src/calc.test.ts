@@ -10,6 +10,7 @@ import {
   formatTimeFinal,
   formatTimeTyping,
   monthRange,
+  withRunningUntil,
   parseDuration,
   progressPct,
   ribbonPos,
@@ -401,5 +402,17 @@ describe('backup reminder', () => {
     expect(backupDue('2026-12-06', now, 14)).toBe(true);
     expect(backupDue('2026-01-01', now, 0)).toBe(false);
     expect(backupDue(null, now, 14)).toBe(true);
+  });
+});
+
+describe('withRunningUntil', () => {
+  const work = DEFAULT_TYPES.find((t) => !t.fullDay)!.id;
+  it('ends the running entry now so the balance is live', () => {
+    const now = new Date(2026, 0, 7, 10, 0); // Wednesday
+    const entries = [{ id: 'a', date: '2026-01-07', typeId: work, start: 8 * 60 }];
+    expect(summarize('2026-01-07', '2026-01-07', entries, types, S, '2026-01-07').worked).toBe(0);
+    const live = withRunningUntil(entries, types, now);
+    expect(summarize('2026-01-07', '2026-01-07', live, types, S, '2026-01-07').worked).toBe(120);
+    expect(entries[0]).not.toHaveProperty('end');
   });
 });
