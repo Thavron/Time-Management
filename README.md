@@ -36,7 +36,7 @@
 ### Balance
 - Weekly target (default 39:00) split over your working days
 - Worked + credited + corrections − target, with **carry-over** and total balance
-- A running entry counts up to now, so "behind target" is live and shrinks as you work
+- A running entry counts up to now in every total and day diff, so "behind target" is live and shrinks as you work
 - **Balance corrections:** opening balance, overtime payout
 - **Vacation counter:** yearly allowance, used and left
 - **Public holidays (NRW)** have no target

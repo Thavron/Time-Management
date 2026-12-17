@@ -243,8 +243,9 @@ function dial(date: string, today: string, types: Map<string, EntryType>): HTMLE
 
 function weekTable(from: string, to: string, today: string, types: Map<string, EntryType>): HTMLElement {
   const { entries, settings } = state.data;
+  const live = withRunningUntil(entries, types, new Date());
   const row = (date: string) => {
-    const r = computeDay(date, entries, types, settings);
+    const r = computeDay(date, live, types, settings);
     const dayEntries = entries.filter((e) => e.date === date).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
     const total = r.worked + r.credited;
     const d = fromDateStr(date);
@@ -287,13 +288,14 @@ function weekTable(from: string, to: string, today: string, types: Map<string, E
 /** Phone view: one day at a time, a strip to jump within the week, swipe left/right for next/previous day. */
 function dayView(today: string, types: Map<string, EntryType>): HTMLElement {
   const { entries, settings } = state.data;
+  const live = withRunningUntil(entries, types, new Date());
   const week = weekRange(state.anchor);
-  const w = summarize(week.from, week.to, entries, types, settings, today, state.data.adjustments);
+  const w = summarize(week.from, week.to, live, types, settings, today, state.data.adjustments);
   const strip = h(
     'div',
     { class: 'strip' },
     ...datesBetween(week.from, week.to).map((d) => {
-      const r = computeDay(d, entries, types, settings);
+      const r = computeDay(d, live, types, settings);
       const date = fromDateStr(d);
       return h(
         'button',
@@ -416,7 +418,7 @@ function calendarGrid(from: string, to: string, today: string, types: Map<string
 }
 
 function dayCard(date: string, today: string, types: Map<string, EntryType>): HTMLElement {
-  const r = computeDay(date, state.data.entries, types, state.data.settings);
+  const r = computeDay(date, withRunningUntil(state.data.entries, types, new Date()), types, state.data.settings);
   const dayEntries = state.data.entries
     .filter((e) => e.date === date)
     .sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
