@@ -57,6 +57,7 @@
 ### And more
 - Installable **PWA**, works offline
 - Mobile: single-day view, swipe between days, touch time pickers
+- Large screens: the whole layout scales up with the window (from 1600px wide) and stays centred, so it stays readable on 4K and ultrawide monitors
 - Follows the system light/dark setting
 - No sign-up, nothing is uploaded – data stays in your browser
 
