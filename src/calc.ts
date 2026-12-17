@@ -97,6 +97,19 @@ export function runningMinutes(e: Entry, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - start.getTime()) / 60000));
 }
 
+/**
+ * Copy of `entries` where the running entry ends now (or at midnight if it started on an earlier day),
+ * so period sums and balances include the time that is still running.
+ */
+export function withRunningUntil(entries: Entry[], types: Map<string, EntryType>, now: Date): Entry[] {
+  const running = runningEntry(entries, types);
+  if (!running || running.start === undefined) return entries;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const end = running.date < toDateStr(now) ? 24 * 60 : nowMin;
+  if (end <= running.start) return entries;
+  return entries.map((e) => (e.id === running.id ? { ...e, end } : e));
+}
+
 /** True when a running entry has passed the warning limit (limit 0 = never). */
 export function runningTooLong(e: Entry | undefined, now: Date, limitMin: number): boolean {
   return !!e && limitMin > 0 && runningMinutes(e, now) >= limitMin;
