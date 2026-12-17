@@ -151,7 +151,7 @@ A matte neutral dial, white marks, and one red hand. Palette is applied as CSS c
 
 A left rail (196px: name, scope nav) and a main column (max 1180px, centred in the space beside the rail, 20px / 32px padding). Layout sizes are rem-based; on large screens the root font size steps up (112.5% from 1600px, 137.5% from 2000px, 175% from 2600px, 225% from 3400px) and the column cap widens (1440px at 2000px, 1600px at 2600px), so everything scales together. Top bar: range nav at the left, Start/Stop and More at the right. The stage below is a two-column grid: the dial (up to 300px) and the balance numeral with a row of totals; the week table follows. Spacing steps in use: 4, 8, 12, 20, 28px. Totals are laid out as an auto-fit row of hairline-topped figures (min 120px).
 
-Week is a table: day cell, entry chips, a 240px day ribbon, then right-aligned figures. Month is a 7-column grid of 8px-gapped day cells; Year is a table.
+Week is a table: day cell, entry chips, a 240px day ribbon, then right-aligned figures. Month is a 7-column grid of 6px-gapped day cells that fills the window height on desktop (dial and numeral shrink with viewport height; the totals row is hidden under 800px tall; the grid keeps a 26rem minimum and scrolls only below that); Year is a table.
 
 At 760px and below the rail becomes a top strip with row scope buttons, the top bar sticks, Start/Stop and More move to a fixed bottom bar (safe-area aware), the stage stacks to one column with a 250px dial, the week hides the target, ribbon and one figure column, month collapses to a single column, and touch targets reach 42-44px.
 

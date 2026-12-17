@@ -193,6 +193,24 @@ input[type=color] { flex: none; width: 36px; height: 36px; padding: 2px; border:
 @media (min-width: 2600px) { :root { font-size: 175%; } .main { max-width: 100rem; } }
 @media (min-width: 3400px) { :root { font-size: 225%; } }
 
+/* ---------- month on desktop: the whole month fits one screen, sized by viewport height ---------- */
+@media (min-width: 761px) {
+  .main.month { display: flex; flex-direction: column; min-height: 100vh; padding-bottom: 20px; }
+  .main.month .topbar { margin-bottom: 12px; }
+  .main.month .stage { margin-bottom: 12px; gap: 20px; }
+  .main.month .stage.with-dial { grid-template-columns: clamp(6.5rem, 17vh, 20rem) minmax(0, 1fr); }
+  .main.month .hero { margin-bottom: 6px; }
+  .main.month .hero > div > b { font-size: clamp(2.2rem, 9vh, 8rem); }
+  .main.month .hero .of b { font-size: 1.3rem; }
+  .main.month .cards { margin-top: 6px; }
+  .main.month .grid { flex: 1 1 0; min-height: 26rem; grid-template-rows: auto; grid-auto-rows: minmax(3.75rem, 1fr); gap: 6px; }
+  .main.month .day { min-height: 0; padding: 6px 8px; gap: 4px; overflow: hidden; }
+}
+
+@media (min-width: 761px) and (max-height: 800px) {
+  .main.month .cards { display: none; } /* keep the calendar on one short screen */
+}
+
 /* ---------- phone ---------- */
 @media (max-width: 760px) {
   .mobile-only { display: inline-block; }
