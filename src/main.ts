@@ -110,7 +110,7 @@ function render(): void {
       h('aside', { class: 'rail' }, h('h1', {}, 'Time Management'), h('nav', { class: 'scopes', 'aria-label': 'View' }, scopeBtn('day', 'Day', 'mobile-only'), scopeBtn('week', 'Week'), scopeBtn('month', 'Month'), scopeBtn('year', 'Year'))),
       h(
         'div',
-        { class: 'main' },
+        { class: state.scope === 'month' ? 'main month' : 'main' },
         h(
           'header',
           { class: 'topbar' },
